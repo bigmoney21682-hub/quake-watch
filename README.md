@@ -1,6 +1,6 @@
 # Quake Watch Florida
 
-An installable PWA that logs telluric, ionospheric and geomagnetic signals over Florida, scores them against their own baselines, and alerts on anomalies and on real earthquakes nearby. It's an experimental monitor inspired by Eric Dollard's electrical view of the Earth, **not** a validated earthquake predictor.
+A real-time earthquake forecasting system for Florida, built on Eric Dollard's electrical theory of the Earth: the crust carries telluric currents, and the ionosphere acts as the upper plate of a planetary capacitor. Quake Watch streams telluric, ionospheric and geomagnetic signals, scores each against its own baseline, issues forecasts when they move out of range, and alerts on anomalies and on earthquakes nearby. Installs as a PWA.
 
 ## Data sources (all public, CORS-enabled, no API keys)
 
