@@ -46,12 +46,29 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v15',
+      'app v16',
     ].filter(Boolean).join(' · ');
   }
 
   // Forecasts come from the cloud collector only (see QW.collect's phone option); older phone-made ones are hidden.
   const cloudForecasts = async () => (await QW.getForecasts()).filter(f => f.src === 'cloud');
+
+  // Measure a stream's loudness from a few seconds of it, separately from playback (the stream allows CORS).
+  async function streamLevel(url) {
+    const ac = new AbortController(), chunks = []; let n = 0;
+    setTimeout(() => ac.abort(), 6000);
+    try {
+      const rd = (await fetch(url, { signal: ac.signal, cache: 'no-store' })).body.getReader();
+      while (n < 80000) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); n += value.length; }
+    } catch (e) { if (n < 8000) throw e; } finally { ac.abort(); }
+    const buf = new Uint8Array(n); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
+    const ctx = new (self.OfflineAudioContext || self.webkitOfflineAudioContext)(1, 44100, 44100);
+    const audio = await new Promise((res, rej) => ctx.decodeAudioData(buf.buffer, res, rej));
+    let peak = 0, sum = 0, cnt = 0;
+    for (let ch = 0; ch < audio.numberOfChannels; ch++) for (const v of audio.getChannelData(ch)) { const a = Math.abs(v); if (a > peak) peak = a; sum += v * v; cnt++; }
+    const db = x => Math.max(-91, 20 * Math.log10(x || 1e-10));
+    return { peak: db(peak), rms: db(Math.sqrt(sum / cnt)) };
+  }
 
   // ---------- Forecast + stream ----------
   async function renderForecast() {
@@ -78,8 +95,16 @@
         const say = t => { ss.textContent = t; };
         au.onplay = () => say('Connecting…');
         au.onwaiting = () => say('Buffering…');
-        au.onplaying = () => say('Connected and receiving audio. If you hear nothing, check your volume — the antenna can also go quiet or the station may be sending silence (EPD Labs sometimes runs it that way between sessions).');
-        au.onpause = () => say('Paused.');
+        let lvTimer = null;
+        const check = async () => {
+          const lv = await streamLevel(st.streamUrl).catch(() => null);
+          if (au.paused) return;
+          if (!lv) say('Connected and receiving audio. (Couldn\'t measure its level.) If you hear nothing, check your volume.');
+          else if (lv.peak <= -80) say(`Connected, but the station is sending silence right now (level ${lv.peak.toFixed(0)} dB, the digital floor). Nothing is wrong on your end; EPD Labs sometimes runs it this way between sessions. Checking again every 30 s.`);
+          else say(`Connected and receiving audio · level ${lv.rms.toFixed(0)} dB average, ${lv.peak.toFixed(0)} dB peak. If you hear nothing, check your volume and the silent switch.`);
+        };
+        au.onplaying = () => { say('Connected. Measuring the signal level…'); check(); clearInterval(lvTimer); lvTimer = setInterval(check, 30000); };
+        au.onpause = () => { clearInterval(lvTimer); say('Paused.'); };
         au.onerror = () => say("Couldn't play this stream: the station may be offline, or the link points to a web page instead of the audio itself.");
       }
     } else {
@@ -343,6 +368,14 @@
       html += `<p class="small">This warning was issued before snapshots were recorded. The charts below are rebuilt from this device's own history for that period, so the exact scores at the trigger aren't available.</p>`;
     } else {
       html += `<p class="small">No snapshot is available: this warning was issued before snapshots were recorded, and this device has no history for that period.</p>`;
+    }
+    if (snap) {
+      const au = snap.audio;
+      html += `<h3>Earth signal at trigger</h3>` + (au?.url
+        ? `<audio controls preload="metadata" src="${au.url}"></audio>
+           <p class="small">${au.sec || 30} s recorded by the cloud collector when the warning fired${au.maxDb != null ? ` · loudest point ${au.maxDb.toFixed(0)} dB` : ''}.${
+             au.maxDb != null && au.maxDb <= -80 ? ' <b>The station was sending silence at that moment</b>, so there is nothing to hear.' : ''}</p>`
+        : `<p class="small">${au?.error ? `The cloud collector tried to record the stream but couldn't (${au.error}).` : 'No recording: snippets are captured by the cloud collector for warnings from now on.'}</p>`);
     }
     const C = { tell: 'Telluric currents', iono: 'Ionosphere TEC', mag: 'Magnetometer', ulf: 'ULF polarization', sun: 'Sun', space: 'Space weather', idx: 'Precursor index' };
     if (snap) html += `<h3>Charts, 48 h before trigger</h3>` + Object.entries(C).map(([c, n]) => `<h4>${n}</h4><div class="chart" id="x-${c}"></div>`).join('');

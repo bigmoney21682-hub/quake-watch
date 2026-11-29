@@ -6,7 +6,8 @@
  *      DRY_RUN=1 (print instead of sending)
  */
 import 'fake-indexeddb/auto';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, unlink, rename } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,6 +83,42 @@ async function send(a) {
   const r = await fetch(`${SERVER}/${encodeURIComponent(TOPIC)}`, { method: 'POST', body: a.body || a.title, headers });
   if (!r.ok) throw new Error(`ntfy ${r.status}: ${await r.text()}`);
 }
+
+// ---------- earth-signal snippet ----------
+// When a warning fires, record the stream so the forecast page can play what the antenna heard.
+// Saved under snippets/ at the repo root (the workflow commits it; GitHub Pages serves it next to the app).
+const SNIP_DIR = resolve(process.env.SNIPPET_DIR || `${here}/../snippets`);
+const SNIP_SEC = 30;
+const run = (cmd, args) => new Promise(res => {
+  const p = spawn(cmd, args); let err = '';
+  p.stderr.on('data', d => err += d); p.on('error', () => res({ ok: false, err: '' })); p.on('close', c => res({ ok: c === 0, err }));
+});
+async function recordStream(url, t) {
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), (SNIP_SEC + 5) * 1000);
+  const chunks = []; let n = 0;
+  try {
+    const r = await fetch(url, { signal: ac.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rd = r.body.getReader(), end = Date.now() + SNIP_SEC * 1000;
+    while (Date.now() < end && n < 2e6) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); n += value.length; }
+  } catch (e) { if (!n) throw e; } finally { clearTimeout(timer); ac.abort(); }
+  if (n < 4096) throw new Error('stream sent no audio');
+  await mkdir(SNIP_DIR, { recursive: true });
+  const name = new Date(t).toISOString().replace(/[:.]/g, '-') + '.mp3', out = `${SNIP_DIR}/${name}`;
+  const raw = `${out}.raw`;
+  await writeFile(raw, Buffer.concat(chunks));
+  // Re-encode small (mono 48 kb/s) and measure loudness, if ffmpeg is available; otherwise keep the raw MP3.
+  let db = null;
+  const enc = await run('ffmpeg', ['-hide_banner', '-y', '-i', raw, '-t', String(SNIP_SEC), '-ac', '1', '-b:a', '48k', '-af', 'volumedetect', out]);
+  if (enc.ok) { const m = enc.err.match(/max_volume: (-?[\d.]+) dB/); db = m ? +m[1] : null; await unlink(raw); }
+  else await rename(raw, out);
+  return { url: `snippets/${name}`, sec: SNIP_SEC, maxDb: db, source: url };
+}
+QW.onSnapshot = async (snap, st) => {
+  if (!st.streamUrl || DRY && !process.env.RECORD) return;
+  try { snap.audio = await recordStream(st.streamUrl, snap.t); console.log(`Recorded ${snap.audio.url} (max ${snap.audio.maxDb ?? '?'} dB).`); }
+  catch (e) { snap.audio = { error: e.message }; console.warn('Stream recording failed:', e.message); }
+};
 
 // ---------- run ----------
 await load();

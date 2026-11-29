@@ -501,7 +501,13 @@
     const fcs = await QW.getForecasts();
     let open = fcs.find(f => f.status === 'open');
     let snap = null; // taken once per cycle, only when a warning fires
-    const takeSnap = async () => snap || (snap = await QW.snapshot(a.t, a, st.anomalyThreshold).catch(() => null));
+    const takeSnap = async () => {
+      if (snap) return snap;
+      snap = await QW.snapshot(a.t, a, st.anomalyThreshold).catch(() => null);
+      // The cloud collector hooks this to record the earth-signal stream at the trigger.
+      if (snap && QW.onSnapshot) await QW.onSnapshot(snap, st).catch(err => console.warn('Snapshot hook failed:', err.message));
+      return snap;
+    };
     const issue = async (trigger, detail) => {
       if (open || phone) return; // one forecast window at a time, so each one is scored independently
       const f = { t: a.t, until: a.t + st.forecastDays * DAY, mag: st.forecastMag, radiusKm: st.radiusKm,

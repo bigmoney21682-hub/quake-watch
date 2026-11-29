@@ -37,6 +37,8 @@ jobs:
           cache-dependency-path: collector/package-lock.json
       - run: npm ci --omit=dev
         working-directory: collector
+      - name: Install ffmpeg (shrinks and measures earth-signal snippets; optional)
+        run: sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null || true
       - name: Restore history
         uses: actions/cache/restore@v4
         with:
@@ -59,6 +61,11 @@ jobs:
             git pull --rebase -q || true   # pick up code pushed since this run started
             node run.mjs || echo "::warning::collector run failed"
             ./publish.sh calibration.json '{values,status,n:[.candidates[]?.n]}' 'Update self-tuned calibration'
+            # Snippets first: the feed points at them.
+            if [ -n "$(git status --porcelain -- ../snippets)" ]; then
+              git add ../snippets && git commit -q -m 'Add earth-signal snippet' -- ../snippets && \
+                { git pull --rebase -q && git push -q || echo '::warning::snippet push failed'; }
+            fi
             ./publish.sh feed.json '{forecasts,alerts}' 'Update cloud forecast feed'
             next=$(( ( $(date +%s) / 900 + 1 ) * 900 ))
             [ "$next" -ge "$end" ] && break

@@ -98,3 +98,4 @@ body.modal-open { overflow: hidden; }
 .fold > summary::after { content: '▾'; color: var(--muted); transition: transform .15s; }
 .fold:not([open]) > summary::after { transform: rotate(-90deg); }
 .fold[open] > summary { margin-bottom: 8px; }
+#snap audio { width: 100%; margin: 4px 0; }

@@ -1,7 +1,7 @@
 /* Service worker: offline shell + background collection where the browser allows it. */
 importScripts('js/core.js');
 
-const CACHE = 'quake-watch-v15';
+const CACHE = 'quake-watch-v16';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/core.js', 'js/app.js', 'manifest.webmanifest',
   'vendor/uPlot.iife.min.js', 'vendor/uPlot.min.css', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg',
@@ -20,6 +20,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (u.origin !== location.origin || e.request.method !== 'GET') return;
+  if (u.pathname.includes('/snippets/')) return; // audio uses range requests; let the browser handle them
   e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return r;
