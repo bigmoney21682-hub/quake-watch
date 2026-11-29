@@ -64,7 +64,13 @@ h2 { font-size: 15px; margin: 0 0 8px; font-weight: 650; }
 .tabs button.on { color: var(--accent); }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 10; max-width: calc(100% - 32px); }
 
-.forecast.active { border-color: var(--watch); box-shadow: 0 0 0 1px var(--watch) inset; }
+.forecast.active { border-color: var(--watch); box-shadow: 0 0 0 1px var(--watch) inset; animation: fc-pulse 1.6s ease-in-out infinite; }
+/* An open forecast pulses so it can't be missed. */
+@keyframes fc-pulse {
+  0%, 100% { border-color: var(--watch); box-shadow: 0 0 0 1px var(--watch) inset, 0 0 0 0 transparent; }
+  50% { border-color: var(--elevated); box-shadow: 0 0 0 2px var(--elevated) inset, 0 0 18px 2px color-mix(in srgb, var(--elevated) 45%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .forecast.active { animation: none; } }
 .forecast p { margin: 0 0 6px; }
 #stream audio { width: 100%; }
 .row input.wide { width: min(60%, 320px); background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; }
