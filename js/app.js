@@ -46,7 +46,7 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v20',
+      'app v21',
     ].filter(Boolean).join(' · ');
   }
 
@@ -245,11 +245,12 @@
   }
   const last = pts => { for (let i = pts.length - 1; i >= 0; i--) if (pts[i][1] != null) return pts[i]; return null; };
   const fmtN = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
-  function bandBadge(id, pts, b) {
+  function bandBadge(id, pts, b, when = 'latest') {
     const p = last(pts);
     if (!p) return badge(id, 'none', 'NO DATA');
-    if (!b) return badge(id, 'none', 'LEARNING', 'needs more history for a normal range');
-    const range = `latest ${fmtN(p[1])} · normal ${fmtN(b.lo)} to ${fmtN(b.hi)}`;
+    if (!b) return when === 'latest' ? badge(id, 'none', 'LEARNING', 'needs more history for a normal range')
+      : badge(id, 'none', 'NO RANGE', 'no normal range was recorded for this warning');
+    const range = `${when} ${fmtN(p[1])} · normal ${fmtN(b.lo)} to ${fmtN(b.hi)}`;
     if (p[1] > b.hi) badge(id, 'bad', 'ABOVE NORMAL', range);
     else if (p[1] < b.lo) badge(id, 'bad', 'BELOW NORMAL', range);
     else badge(id, 'ok', 'NORMAL', range);
@@ -452,7 +453,7 @@
         : `<p class="small">${au?.error ? `The cloud collector tried to record the stream but couldn't (${au.error}).` : 'No recording: snippets are captured by the cloud collector for warnings from now on.'}</p>`);
     }
     const C = { tell: 'Telluric currents', iono: 'Ionosphere TEC', mag: 'Magnetometer', ulf: 'ULF polarization', sun: 'Sun', space: 'Space weather', idx: 'Precursor index' };
-    if (snap) html += `<h3>Charts, 48 h before trigger</h3>` + Object.entries(C).map(([c, n]) => `<h4>${n}</h4><div class="chart" id="x-${c}"></div>`).join('');
+    if (snap) html += `<h3>Charts, 48 h before trigger</h3>` + Object.entries(C).map(([c, n]) => `<h4>${n}</h4><div class="spec none" id="b-x-${c}"></div><div class="chart" id="x-${c}"></div>`).join('');
     if (gen !== snapGen) return;
     $('#snap-body').innerHTML = html;
     if (!snap) return;
@@ -460,6 +461,14 @@
     for (const key of ['tell.E', 'ulf']) if (b[key]) b[key] = { ...b[key], lo: Math.max(0, b[key].lo) }; // these can't go below zero
     const d = key => async () => S[key] || [];
     const o = { from: snap.t - 2 * QW.DAY, to: snap.t + 5 * QW.MIN, mark: snap.t, height: 180, sync: 'snap' };
+    // Status badges as of the trigger, same rules as the live charts.
+    bandBadge('x-tell', S['tell.E'] || [], b['tell.E'], 'at trigger'); bandBadge('x-iono', S['iono.dTEC'] || [], b['iono.dTEC'], 'at trigger'); bandBadge('x-ulf', S.ulf || [], b.ulf, 'at trigger');
+    const kp = snap.kp ?? last(S['sw.Kp'] || [])?.[1], x = snap.xray ?? last(S['sun.Xray'] || [])?.[1], ix = snap.index ?? last(S.idx || [])?.[1];
+    const storm = snap.storm ?? ((kp ?? 0) >= 5 || (snap.dst ?? 0) <= -50);
+    badge('x-mag', S['geo.H']?.length ? (storm ? 'bad' : 'ok') : 'none', S['geo.H']?.length ? (storm ? 'STORM' : 'CALM') : 'NO DATA', S['geo.H']?.length ? 'at trigger' : '');
+    badge('x-sun', x == null ? 'none' : x >= 1e-5 ? 'bad' : x >= 1e-6 ? 'watch' : 'ok', x == null ? 'NO DATA' : x >= 1e-5 ? 'STRONG FLARE' : x >= 1e-6 ? 'MINOR FLARE' : 'QUIET', x == null ? '' : `X-ray ${QW.xrayClass(x)} at trigger`);
+    badge('x-space', kp == null ? 'none' : kp >= 5 ? 'bad' : kp >= 4 ? 'watch' : 'ok', kp == null ? 'NO DATA' : kp >= 5 ? 'STORM' : kp >= 4 ? 'UNSETTLED' : 'CALM', kp == null ? '' : `Kp ${kp.toFixed(1)} at trigger`);
+    badge('x-idx', ix == null ? 'none' : ix >= k ? 'bad' : ix >= k * 0.66 ? 'watch' : 'ok', ix == null ? 'NO DATA' : ix >= k ? 'ELEVATED' : ix >= k * 0.66 ? 'WATCH' : 'NORMAL', ix == null ? '' : `${ix.toFixed(2)} at trigger · elevated at ${k}`);
     quakes = await QW.getQuakes();
     // One chart per frame, so the panel stays scrollable while they draw.
     for (const job of [
