@@ -46,7 +46,7 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v14',
+      'app v15',
     ].filter(Boolean).join(' · ');
   }
 
@@ -271,7 +271,7 @@
   // ---------- Events ----------
   async function renderEvents() {
     const st = await QW.settings();
-    quakes = await QW.getQuakes();
+    quakes = (await QW.getQuakes()).filter(q => q.t > Date.now() - 30 * QW.DAY);
     $('#q-hint').textContent = `within ${QW.mi(st.radiusKm)} miles · last 30 days · USGS`;
     $('#quakes').innerHTML = quakes.length ? quakes.slice(0, 100).map(q =>
       `<li><span class="mag">M${(q.mag ?? 0).toFixed(1)}</span><a href="${q.url}" target="_blank" rel="noopener">${QW.imperial(q.place) || q.id}</a><span class="when">${fmtT(q.t)}</span></li>`).join('')
