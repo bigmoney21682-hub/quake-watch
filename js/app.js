@@ -46,7 +46,7 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v18',
+      'app v19',
     ].filter(Boolean).join(' · ');
   }
 
@@ -166,54 +166,93 @@
     };
   }
 
-  /* Baseline bands and fixed limit lines. A def may carry
-   *   band:   { lo, hi, median, k }  — shaded normal range; points outside it are marked
-   *   limits: [{ v, label }]         — horizontal reference lines (e.g. storm threshold) */
+  /* Spec zones, so anyone can tell at a glance whether a reading is normal. A def may carry
+   *   band:   { lo, hi, median, k }  — green "normal" zone with red zones above and below it;
+   *                                    readings outside it get red dots
+   *   limits: [{ v, label, level }]  — fixed thresholds; the area above each one is shaded
+   *                                    amber (level 'watch') or red (anything else) */
   function limitsPlugin(defs) {
     const y = (u, d, v) => Math.round(u.valToPos(v, d.scale || 'y', true));
-    const line = (u, d, v, color, label, dash) => {
-      const { ctx } = u, py = y(u, d, v), { left, width, top, height } = u.bbox;
+    const clampY = (u, py) => Math.max(u.bbox.top, Math.min(u.bbox.top + u.bbox.height, py));
+    const zone = (u, y0, y1, color, alpha) => {
+      const { ctx } = u, { left, width } = u.bbox;
+      y0 = clampY(u, y0); y1 = clampY(u, y1);
+      if (Math.abs(y1 - y0) < 1) return;
+      ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.fillRect(left, Math.min(y0, y1), width, Math.abs(y1 - y0)); ctx.globalAlpha = 1;
+    };
+    const line = (u, d, v, color, label, dash, width = 1) => {
+      const { ctx } = u, py = y(u, d, v), { left, top, height } = u.bbox, dpr = devicePixelRatio;
       if (py < top || py > top + height) return;
-      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.setLineDash(dash); ctx.lineWidth = devicePixelRatio;
-      ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(left + width, py); ctx.stroke();
-      if (label) { ctx.textAlign = 'left'; ctx.fillText(label, left + 4 * devicePixelRatio, py - 3 * devicePixelRatio); }
+      ctx.strokeStyle = color; ctx.setLineDash(dash); ctx.lineWidth = width * dpr;
+      ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(left + u.bbox.width, py); ctx.stroke();
+      if (label) {
+        ctx.font = `600 ${10 * dpr}px system-ui`; ctx.textAlign = 'left';
+        const w = ctx.measureText(label).width + 6 * dpr, ty = py - 3 * dpr;
+        ctx.globalAlpha = 0.85; ctx.fillStyle = css('--card'); ctx.fillRect(left + 2 * dpr, ty - 10 * dpr, w, 12 * dpr); ctx.globalAlpha = 1;
+        ctx.fillStyle = color; ctx.fillText(label, left + 5 * dpr, ty);
+      }
     };
     return {
       hooks: {
-        drawAxes: [u => { // under the series
+        drawAxes: [u => { // zones go under the data
           const { ctx } = u, { left, width, top, height } = u.bbox;
           ctx.save(); ctx.beginPath(); ctx.rect(left, top, width, height); ctx.clip();
           defs.forEach(d => {
-            if (!d.band) return;
-            const y0 = y(u, d, d.band.hi), y1 = y(u, d, d.band.lo);
-            ctx.globalAlpha = 0.12; ctx.fillStyle = css('--s3'); ctx.fillRect(left, y0, width, y1 - y0);
+            if (d.band) {
+              const yHi = y(u, d, d.band.hi), yLo = y(u, d, d.band.lo);
+              zone(u, top, yHi, css('--elevated'), 0.08);
+              zone(u, yHi, yLo, css('--quiet'), 0.13);
+              zone(u, yLo, top + height, css('--elevated'), 0.08);
+            }
+            const ls = [...(d.limits || [])].sort((p, q) => p.v - q.v);
+            ls.forEach((l, i) => {
+              const yTop = i + 1 < ls.length ? y(u, d, ls[i + 1].v) : top;
+              zone(u, y(u, d, l.v), yTop, css(l.level === 'watch' ? '--watch' : '--elevated'), 0.10);
+            });
+            if (ls.length) zone(u, y(u, d, ls[0].v), top + height, css('--quiet'), 0.08);
           });
           ctx.restore();
         }],
         draw: [u => {
           const { ctx } = u, { left, width, top, height } = u.bbox, dpr = devicePixelRatio;
           ctx.save(); ctx.beginPath(); ctx.rect(left, top, width, height); ctx.clip();
-          ctx.font = `${10 * dpr}px system-ui`;
           defs.forEach((d, i) => {
             if (d.band) {
-              const b = d.band, c = css('--s3');
-              line(u, d, b.median, c, 'baseline', [2 * dpr, 3 * dpr]);
-              line(u, d, b.hi, c, `+${b.k}σ`, [6 * dpr, 4 * dpr]);
-              line(u, d, b.lo, c, `−${b.k}σ`, [6 * dpr, 4 * dpr]);
-              ctx.fillStyle = css('--quake'); ctx.setLineDash([]);
+              const b = d.band;
+              line(u, d, b.median, css('--muted'), 'typical', [2 * dpr, 3 * dpr]);
+              line(u, d, b.hi, css('--quiet'), 'normal high', [], 1.5);
+              line(u, d, b.lo, css('--quiet'), 'normal low', [], 1.5);
+              ctx.fillStyle = css('--elevated'); ctx.setLineDash([]);
               const xs = u.data[0], vs = u.data[i + 1];
               for (let j = 0; j < vs.length; j++) {
                 const v = vs[j]; if (v == null || (v <= b.hi && v >= b.lo)) continue;
                 const px = u.valToPos(xs[j], 'x', true), py = y(u, d, v);
-                ctx.beginPath(); ctx.arc(px, py, 3.5 * dpr, 0, 2 * Math.PI); ctx.fill();
+                ctx.beginPath(); ctx.arc(px, py, 4 * dpr, 0, 2 * Math.PI); ctx.fill();
               }
             }
-            (d.limits || []).forEach(l => line(u, d, l.v, css('--muted'), l.label, [6 * dpr, 4 * dpr]));
+            (d.limits || []).forEach(l => line(u, d, l.v, css(l.level === 'watch' ? '--watch' : '--elevated'), l.label, [6 * dpr, 3 * dpr], 1.5));
           });
           ctx.restore();
         }],
       },
     };
+  }
+
+  /* Status badge on each chart title: where the latest reading sits against its spec. */
+  function badge(id, level, text, detail) {
+    const el = document.getElementById('b-' + id); if (!el) return;
+    el.className = 'spec ' + level; el.innerHTML = `<b>${text}</b>${detail ? ` <span>${detail}</span>` : ''}`;
+  }
+  const last = pts => { for (let i = pts.length - 1; i >= 0; i--) if (pts[i][1] != null) return pts[i]; return null; };
+  const fmtN = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
+  function bandBadge(id, pts, b) {
+    const p = last(pts);
+    if (!p) return badge(id, 'none', 'NO DATA');
+    if (!b) return badge(id, 'none', 'LEARNING', 'needs more history for a normal range');
+    const range = `latest ${fmtN(p[1])} · normal ${fmtN(b.lo)} to ${fmtN(b.hi)}`;
+    if (p[1] > b.hi) badge(id, 'bad', 'ABOVE NORMAL', range);
+    else if (p[1] < b.lo) badge(id, 'bad', 'BELOW NORMAL', range);
+    else badge(id, 'ok', 'NORMAL', range);
   }
 
   // Solid vertical line at the moment a warning fired.
@@ -245,7 +284,10 @@
       if (seen.has(sc)) return; seen.add(sc);
       // Stretch the axis so the baseline band / limit lines stay in view.
       const ext = defs.filter(x => (x.scale || 'y') === sc).flatMap(x => [...(x.band ? [x.band.lo, x.band.hi] : []), ...(x.limits || []).map(l => l.v)]);
-      scales[sc] = d.log ? { distr: 3, log: 10 } : d.range ? { range: d.range }
+      const decade = (v, f) => 10 ** f(Math.log10(v));
+      scales[sc] = d.log ? { distr: 3, log: 10, ...(ext.length ? { range: (u, mn, mx) => [ // whole decades, with the limit lines in view
+          decade(Math.min(mn ?? Infinity, ...ext) / 1.5, Math.floor), decade(Math.max(mx ?? 0, ...ext) * 1.5, Math.ceil)] } : {}) }
+        : d.range ? { range: d.range }
         : ext.length ? { range: (u, mn, mx) => uPlot.rangeNum(Math.min(mn ?? Infinity, ...ext), Math.max(mx ?? -Infinity, ...ext), 0.1, true) } : {};
       axes.push(Object.assign({}, axisStyle, d.fmtAxis ? { values: (u, vs) => vs.map(d.fmtAxis) } : {}, { scale: sc, side: seen.size === 1 ? 3 : 1, size: 52, label: d.axis || '', labelSize: 18,
         grid: seen.size === 1 ? axisStyle.grid : { show: false } }));
@@ -267,11 +309,27 @@
     $('#mag-hint').textContent = `USGS ${st.magStation}, 1-min`;
     // Bands use the same 8-day window and threshold the anomaly index uses, whatever range is shown.
     const k = st.anomalyThreshold, from8 = Date.now() - 8 * QW.DAY;
-    const [bE, bTEC, bULF] = await Promise.all([
-      QW.getSeries('tell.E', from8).then(p => QW.baselineBand(p, k)),
-      QW.getSeries('iono.dTEC', from8).then(p => QW.baselineBand(p, k)),
-      Promise.all([QW.getSeries('geo.H', from8), QW.getSeries('geo.Z', from8)]).then(([H, Z]) => QW.baselineBand(QW.polarization(H, Z), k)),
+    const [pE, pTEC, pULF, pX, pKp, pDst, pIdx] = await Promise.all([
+      QW.getSeries('tell.E', from8), QW.getSeries('iono.dTEC', from8),
+      Promise.all([QW.getSeries('geo.H', from8), QW.getSeries('geo.Z', from8)]).then(([H, Z]) => QW.polarization(H, Z)),
+      QW.getSeries('sun.Xray', Date.now() - QW.DAY), QW.getSeries('sw.Kp', Date.now() - QW.DAY),
+      QW.getSeries('sw.Dst', Date.now() - QW.DAY), QW.getSeries('idx', Date.now() - QW.DAY),
     ]);
+    // |E| and the Z/H ratio can't go below zero, so their normal range starts at 0 at most.
+    const floor0 = b => b && Object.assign(b, { lo: Math.max(0, b.lo) });
+    const bE = floor0(QW.baselineBand(pE, k)), bTEC = QW.baselineBand(pTEC, k), bULF = floor0(QW.baselineBand(pULF, k));
+    // Status badges: where the latest reading sits against each chart's spec.
+    bandBadge('tell', pE, bE); bandBadge('iono', pTEC, bTEC); bandBadge('ulf', pULF, bULF);
+    const kp = last(pKp)?.[1], dst = last(pDst)?.[1], x = last(pX)?.[1], ix = last(pIdx)?.[1];
+    const storm = (kp ?? 0) >= 5 || (dst ?? 0) <= -50;
+    badge('mag', kp == null && dst == null ? 'none' : storm ? 'bad' : 'ok', kp == null && dst == null ? 'NO DATA' : storm ? 'STORM' : 'CALM',
+      storm ? 'solar storm is shaking the field' : 'daily swings only');
+    badge('sun', x == null ? 'none' : x >= 1e-5 ? 'bad' : x >= 1e-6 ? 'watch' : 'ok', x == null ? 'NO DATA' : x >= 1e-5 ? 'STRONG FLARE' : x >= 1e-6 ? 'MINOR FLARE' : 'QUIET',
+      x == null ? '' : `X-ray ${QW.xrayClass(x)} · strong flares start at M`);
+    badge('space', kp == null ? 'none' : kp >= 5 ? 'bad' : kp >= 4 ? 'watch' : 'ok', kp == null ? 'NO DATA' : kp >= 5 ? 'STORM' : kp >= 4 ? 'UNSETTLED' : 'CALM',
+      kp == null ? '' : `Kp ${kp.toFixed(1)} · storm at 5`);
+    badge('idx', ix == null ? 'none' : ix >= k ? 'bad' : ix >= k * 0.66 ? 'watch' : 'ok', ix == null ? 'NO DATA' : ix >= k ? 'ELEVATED' : ix >= k * 0.66 ? 'WATCH' : 'NORMAL',
+      ix == null ? '' : `latest ${ix.toFixed(2)} · watch at ${(k * 0.66).toFixed(2)}, elevated at ${k}`);
     await Promise.all([
       plot('c-tell', [
         { s: 'tell.E', label: '|E| mV/km', color: '--s1', points: true, band: bE },
@@ -292,16 +350,17 @@
           await QW.getSeries('geo.H', from - QW.HOUR), await QW.getSeries('geo.Z', from - QW.HOUR)).filter(p => p[0] >= from),
       }]),
       plot('c-sun', [
-        { s: 'sun.Xray', label: 'X-ray', color: '--s1', scale: 'xr', log: true, axis: 'W/m²', fmt: QW.xrayClass, fmtAxis: v => QW.xrayClass(v) },
+        { s: 'sun.Xray', label: 'X-ray', color: '--s1', scale: 'xr', log: true, axis: 'W/m²', fmt: QW.xrayClass, fmtAxis: v => QW.xrayClass(v),
+          limits: [{ v: 1e-6, label: 'minor flare (C)', level: 'watch' }, { v: 1e-5, label: 'strong flare (M)' }] },
         { s: 'sun.F107', label: 'F10.7 sfu', color: '--s2', scale: 'f', axis: 'sfu', dp: 0, points: true },
       ]),
       plot('c-space', [
-        { s: 'sw.Kp', label: 'Kp', color: '--s4', step: true, range: [0, 9], axis: 'Kp', dp: 2, limits: [{ v: 5, label: 'storm (Kp 5)' }] },
+        { s: 'sw.Kp', label: 'Kp', color: '--s4', step: true, range: [0, 9], axis: 'Kp', dp: 2, limits: [{ v: 4, label: 'unsettled', level: 'watch' }, { v: 5, label: 'storm' }] },
         { label: 'Wind mi/s', color: '--s1', scale: 'v', axis: 'mi/s', dp: 0,
           data: async from => (await QW.getSeries('sw.speed', from)).map(([t, v]) => [t, v == null ? v : v / QW.KM_PER_MI]) },
       ]),
       plot('c-idx', [{ s: 'idx', label: 'Index', color: '--s1', points: true,
-        limits: [{ v: k, label: 'elevated' }, { v: +(k * 0.66).toFixed(2), label: 'watch' }] }], { height: 180 }),
+        limits: [{ v: k, label: 'elevated: forecast opens' }, { v: +(k * 0.66).toFixed(2), label: 'watch', level: 'watch' }] }], { height: 180 }),
     ]);
   }
   new ResizeObserver(() => { for (const [id, c] of Object.entries(charts)) c.setSize({ width: document.getElementById(id).clientWidth, height: c.height }); })
@@ -414,14 +473,15 @@
         { data: d('geo.Z'), label: 'Z (nT)', color: '--s3', scale: 'z', axis: 'Z nT', dp: 1 }], o),
       () => plot('x-ulf', [{ data: d('ulf'), label: 'Z/H ratio', color: '--s4', dp: 3, band: b.ulf }], o),
       () => plot('x-sun', [
-        { data: d('sun.Xray'), label: 'X-ray', color: '--s1', scale: 'xr', log: true, axis: 'W/m²', fmt: QW.xrayClass, fmtAxis: v => QW.xrayClass(v) },
+        { data: d('sun.Xray'), label: 'X-ray', color: '--s1', scale: 'xr', log: true, axis: 'W/m²', fmt: QW.xrayClass, fmtAxis: v => QW.xrayClass(v),
+          limits: [{ v: 1e-6, label: 'minor flare (C)', level: 'watch' }, { v: 1e-5, label: 'strong flare (M)' }] },
         { data: d('sun.F107'), label: 'F10.7 sfu', color: '--s2', scale: 'f', axis: 'sfu', dp: 0, points: true }], o),
       () => plot('x-space', [
-        { data: d('sw.Kp'), label: 'Kp', color: '--s4', step: true, range: [0, 9], axis: 'Kp', dp: 2, limits: [{ v: 5, label: 'storm (Kp 5)' }] },
+        { data: d('sw.Kp'), label: 'Kp', color: '--s4', step: true, range: [0, 9], axis: 'Kp', dp: 2, limits: [{ v: 4, label: 'unsettled', level: 'watch' }, { v: 5, label: 'storm' }] },
         { label: 'Wind mi/s', color: '--s1', scale: 'v', axis: 'mi/s', dp: 0,
           data: async () => (S['sw.speed'] || []).map(([t, v]) => [t, v == null ? v : v / QW.KM_PER_MI]) }], o),
       () => plot('x-idx', [{ data: d('idx'), label: 'Index', color: '--s1', points: true,
-        limits: [{ v: k, label: 'elevated' }, { v: +(k * 0.66).toFixed(2), label: 'watch' }] }], o),
+        limits: [{ v: k, label: 'elevated: forecast opens' }, { v: +(k * 0.66).toFixed(2), label: 'watch', level: 'watch' }] }], o),
     ]) {
       await frame();
       if (gen !== snapGen) return; // closed or replaced meanwhile
