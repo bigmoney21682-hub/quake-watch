@@ -270,8 +270,9 @@
     return b && Object.assign(b, { k, lo: b.median - k * b.sigma, hi: b.median + k * b.sigma });
   };
   // Rolling 60-min std of 1-min first differences (ULF-band activity proxy).
-  function ulfStd(pts, endT) {
-    const w = pts.filter(p => p[0] > endT - HOUR && p[0] <= endT);
+  const lowerBound = (pts, t) => { let lo = 0, hi = pts.length; while (lo < hi) { const m = (lo + hi) >> 1; if (pts[m][0] < t) lo = m + 1; else hi = m; } return lo; };
+  function ulfStd(pts, endT) { // pts are time-sorted, so slice the window instead of scanning everything
+    const w = pts.slice(lowerBound(pts, endT - HOUR + 1), lowerBound(pts, endT + 1));
     if (w.length < 30) return null;
     const d = w.slice(1).map((p, i) => p[1] - w[i][1]);
     const m = mean(d);
@@ -449,8 +450,9 @@
     return out;
   };
   const sig = v => v == null ? v : +v.toPrecision(5);
-  QW.snapshot = async function (t = Date.now(), a = null, k = null) {
-    const from = t - 2 * DAY, from8 = t - 8 * DAY;
+  // light: skip the 8-day baseline bands (used when rebuilding old warnings on the phone, where that read is slow).
+  QW.snapshot = async function (t = Date.now(), a = null, k = null, { light = false } = {}) {
+    const from = t - 2 * DAY, from8 = light ? from - HOUR : t - 8 * DAY;
     const st = await QW.settings();
     k = k ?? st.anomalyThreshold;
     const series = {};
@@ -459,7 +461,7 @@
     const pol = QW.polarization(H8, Z8);
     series.ulf = pol.filter(p => p[0] >= from).map(([x, v]) => [x, sig(v)]);
     const band = b => b && { lo: sig(b.lo), hi: sig(b.hi), median: sig(b.median), k: b.k };
-    const snap = { t, k, series, bands: { 'tell.E': band(QW.baselineBand(E8, k, t)), 'iono.dTEC': band(QW.baselineBand(T8, k, t)), ulf: band(QW.baselineBand(pol, k, t)) } };
+    const snap = { t, k, series, bands: light ? {} : { 'tell.E': band(QW.baselineBand(E8, k, t)), 'iono.dTEC': band(QW.baselineBand(T8, k, t)), ulf: band(QW.baselineBand(pol, k, t)) } };
     if (a) Object.assign(snap, { index: a.index, level: a.level, reason: a.reason, storm: !!a.storm, kp: a.kp, ap: a.ap, dst: a.dst, f107: a.f107, xray: a.xray,
       xmax: a.xmax, solarWhy: a.solarWhy, q3: a.q3, expected3: a.expected3, coincidence: a.coincidence,
       scores: Object.fromEntries(Object.entries(a.scores).map(([n, x]) => [n, { z: x.z == null ? null : +x.z.toFixed(2), value: sig(x.value), n: x.n }])) });
@@ -467,7 +469,9 @@
   };
 
   // ---------- Full collection cycle ----------
-  QW.collect = async function ({ full = false } = {}) {
+  // phone: true on the phone, which leaves issuing and scoring forecasts to the cloud collector
+  // (it runs around the clock, so its log is the one record) and only shows them via syncFeed.
+  QW.collect = async function ({ full = false, phone = false } = {}) {
     const st = await QW.settings();
     const lastGeo = await QW.getMeta('geo.last', 0);
     const geoHours = lastGeo ? Math.min(7 * 24, Math.ceil((Date.now() - lastGeo) / HOUR) + 1) : 7 * 24;
@@ -499,7 +503,7 @@
     let snap = null; // taken once per cycle, only when a warning fires
     const takeSnap = async () => snap || (snap = await QW.snapshot(a.t, a, st.anomalyThreshold).catch(() => null));
     const issue = async (trigger, detail) => {
-      if (open) return; // one forecast window at a time, so each one is scored independently
+      if (open || phone) return; // one forecast window at a time, so each one is scored independently
       const f = { t: a.t, until: a.t + st.forecastDays * DAY, mag: st.forecastMag, radiusKm: st.radiusKm,
         trigger, detail, index: a.index, threshold: st.anomalyThreshold, status: 'open', snap: await takeSnap() };
       try { f.baseChance = QW.chance((await QW.baseRate(st)).perDay, st.forecastDays); } catch {}
@@ -510,13 +514,13 @@
     if (a.level === 'elevated' && prev !== 'elevated') {
       // Linked to the forecast it opens; if one is already open, the alert keeps its own snapshot.
       alerts.push({ kind: 'anomaly', title: 'Precursor index elevated', body: `Index ${a.index.toFixed(2)} — ${a.reason}`,
-        ...(open ? { snap: await takeSnap() } : { ft: a.t }) });
+        ...(open || phone ? { snap: await takeSnap() } : { ft: a.t }) });
       await issue('telluric/ionospheric anomaly', `Index ${a.index.toFixed(2)}: ` + Object.entries(a.scores)
         .filter(([, s]) => s.z != null && Math.abs(s.z) >= 2).map(([k, s]) => `${k} z${s.z >= 0 ? '+' : ''}${s.z.toFixed(1)}`).join(', '));
     }
     if (a.coincidence && !prevCo) {
       alerts.push({ kind: 'coincidence', title: 'Solar + seismic activity rising together', body: a.coincidence,
-        ...(open ? { snap: await takeSnap() } : { ft: a.t }) });
+        ...(open || phone ? { snap: await takeSnap() } : { ft: a.t }) });
       await issue('solar/seismic coincidence', a.coincidence);
     }
     await QW.setMeta('lastLevel', a.level);
@@ -524,7 +528,7 @@
 
     // Score forecasts against what actually happened.
     const allQ = await QW.getQuakes();
-    for (const f of await QW.getForecasts()) {
+    for (const f of phone ? [] : await QW.getForecasts()) {
       if (f.status !== 'open') continue;
       const hit = allQ.filter(q => q.t >= f.t && q.t <= f.until && q.mag >= f.mag && QW.distKm(q) <= f.radiusKm).sort((x, y) => x.t - y.t)[0];
       if (hit) {

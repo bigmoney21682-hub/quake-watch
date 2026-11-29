@@ -46,14 +46,17 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v13',
+      'app v14',
     ].filter(Boolean).join(' · ');
   }
+
+  // Forecasts come from the cloud collector only (see QW.collect's phone option); older phone-made ones are hidden.
+  const cloudForecasts = async () => (await QW.getForecasts()).filter(f => f.src === 'cloud');
 
   // ---------- Forecast + stream ----------
   async function renderForecast() {
     const st = await QW.settings();
-    const open = (await QW.getForecasts()).find(f => f.status === 'open');
+    const open = (await cloudForecasts()).find(f => f.status === 'open');
     const a = await QW.analyze();
     let html = '<h2>Forecast</h2>';
     if (open) {
@@ -86,7 +89,7 @@
   }
   async function renderScore() {
     const st = await QW.settings();
-    const fcs = await QW.getForecasts();
+    const fcs = await cloudForecasts();
     const done = fcs.filter(f => f.status !== 'open'), hits = done.filter(f => f.status === 'hit');
     const base = done.filter(f => f.baseChance != null);
     const expected = base.reduce((x, f) => x + f.baseChance, 0);
@@ -214,7 +217,7 @@
     })));
     charts[id] = new uPlot({
       width: el.clientWidth, height: opts.height || 220, scales, axes, series,
-      cursor: { sync: { key: 'qw' } }, legend: { live: true }, plugins: [limitsPlugin(defs), quakeMarkers(), ...(opts.mark ? [markPlugin(opts.mark)] : [])],
+      cursor: { sync: { key: opts.sync || 'qw' } }, legend: { live: true }, plugins: [limitsPlugin(defs), quakeMarkers(), ...(opts.mark ? [markPlugin(opts.mark)] : [])],
     }, data, el);
   }
 
@@ -280,26 +283,41 @@
       : '<li class="empty">No alerts yet.</li>';
   }
 
+  // Collapsible Events sections remember whether they were open.
+  document.querySelectorAll('details.fold').forEach(d => {
+    if (localStorage.getItem(d.id) === 'closed') d.open = false;
+    d.addEventListener('toggle', () => localStorage.setItem(d.id, d.open ? 'open' : 'closed'));
+  });
+
   // ---------- Warning snapshot ----------
   $('#forecasts').onclick = async e => {
     const li = e.target.closest('[data-fc]'); if (!li) return;
-    const f = (await QW.getForecasts()).find(x => x.id === +li.dataset.fc);
+    const f = (await cloudForecasts()).find(x => x.id === +li.dataset.fc);
     if (f) showSnapshot({ f, title: `Forecast: M${f.mag}+ within ${QW.mi(f.radiusKm)} miles`, t: f.t });
   };
   $('#alerts').onclick = async e => {
     const li = e.target.closest('[data-al]'); if (!li) return;
     const a = (await QW.getAlerts()).find(x => x.id === +li.dataset.al); if (!a) return;
-    const f = a.ft ? (await QW.getForecasts()).filter(x => Math.abs(x.t - a.ft) < QW.HOUR).sort((x, y) => Math.abs(x.t - a.ft) - Math.abs(y.t - a.ft))[0] : null;
+    const f = a.ft ? (await cloudForecasts()).filter(x => Math.abs(x.t - a.ft) < QW.HOUR).sort((x, y) => Math.abs(x.t - a.ft) - Math.abs(y.t - a.ft))[0] : null;
     showSnapshot({ f, snap: a.snap, title: QW.imperial(a.title), body: QW.imperial(a.body), t: a.ft || a.t });
   };
   $('#snap-close').onclick = () => $('#snap').close();
-  $('#snap').addEventListener('close', () => { for (const id of Object.keys(charts)) if (id.startsWith('x-')) { charts[id].destroy(); delete charts[id]; } });
+  $('#snap').onclick = e => { if (e.target === e.currentTarget) $('#snap').close(); }; // tap outside the panel
+  $('#snap').addEventListener('close', () => { document.body.classList.remove('modal-open'); snapGen++; for (const id of Object.keys(charts)) if (id.startsWith('x-')) { charts[id].destroy(); delete charts[id]; } });
 
+  let snapGen = 0;
+  const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
   async function showSnapshot({ f, snap, title, body, t }) {
+    const gen = ++snapGen;
+    $('#snap-body').innerHTML = `<h2>${title}</h2><p class="small">Loading…</p>`;
+    document.body.classList.add('modal-open');
+    if (!$('#snap').open) $('#snap').showModal();
+    $('#snap').scrollTop = 0;
     snap = snap || f?.snap;
     let rebuilt = false;
     if (!snap) { // older warnings: rebuild the charts from this device's own history if it has that period
-      const s = await QW.snapshot(t);
+      const s = await QW.snapshot(t, null, null, { light: true });
+      if (gen !== snapGen) return;
       if (Object.values(s.series).some(p => p.length)) { snap = s; rebuilt = true; }
     }
     const sign = z => z == null ? '—' : (z >= 0 ? '+' : '') + z.toFixed(2);
@@ -328,34 +346,39 @@
     }
     const C = { tell: 'Telluric currents', iono: 'Ionosphere TEC', mag: 'Magnetometer', ulf: 'ULF polarization', sun: 'Sun', space: 'Space weather', idx: 'Precursor index' };
     if (snap) html += `<h3>Charts, 48 h before trigger</h3>` + Object.entries(C).map(([c, n]) => `<h4>${n}</h4><div class="chart" id="x-${c}"></div>`).join('');
+    if (gen !== snapGen) return;
     $('#snap-body').innerHTML = html;
-    $('#snap').showModal();
     if (!snap) return;
     const S = snap.series, b = snap.bands || {}, k = snap.k;
     const d = key => async () => S[key] || [];
-    const o = { from: snap.t - 2 * QW.DAY, to: snap.t + 5 * QW.MIN, mark: snap.t, height: 180 };
+    const o = { from: snap.t - 2 * QW.DAY, to: snap.t + 5 * QW.MIN, mark: snap.t, height: 180, sync: 'snap' };
     quakes = await QW.getQuakes();
-    await Promise.all([
-      plot('x-tell', [
+    // One chart per frame, so the panel stays scrollable while they draw.
+    for (const job of [
+      () => plot('x-tell', [
         { data: d('tell.E'), label: '|E| mV/km', color: '--s1', points: true, band: b['tell.E'] },
         { data: d('tell.Ex'), label: 'Ex', color: '--s2' }, { data: d('tell.Ey'), label: 'Ey', color: '--s3' }], o),
-      plot('x-iono', [
+      () => plot('x-iono', [
         { data: d('iono.TEC'), label: 'TEC (TECU)', color: '--s2', axis: 'TECU', points: true },
         { data: d('iono.dTEC'), label: 'Anomaly (TECU)', color: '--s1', scale: 'd', axis: 'Δ TECU', points: true, band: b['iono.dTEC'] }], o),
-      plot('x-mag', [
+      () => plot('x-mag', [
         { data: d('geo.H'), label: 'H (nT)', color: '--s2', axis: 'H nT', dp: 1 },
         { data: d('geo.Z'), label: 'Z (nT)', color: '--s3', scale: 'z', axis: 'Z nT', dp: 1 }], o),
-      plot('x-ulf', [{ data: d('ulf'), label: 'Z/H ratio', color: '--s4', dp: 3, band: b.ulf }], o),
-      plot('x-sun', [
+      () => plot('x-ulf', [{ data: d('ulf'), label: 'Z/H ratio', color: '--s4', dp: 3, band: b.ulf }], o),
+      () => plot('x-sun', [
         { data: d('sun.Xray'), label: 'X-ray', color: '--s1', scale: 'xr', log: true, axis: 'W/m²', fmt: QW.xrayClass, fmtAxis: v => QW.xrayClass(v) },
         { data: d('sun.F107'), label: 'F10.7 sfu', color: '--s2', scale: 'f', axis: 'sfu', dp: 0, points: true }], o),
-      plot('x-space', [
+      () => plot('x-space', [
         { data: d('sw.Kp'), label: 'Kp', color: '--s4', step: true, range: [0, 9], axis: 'Kp', dp: 2, limits: [{ v: 5, label: 'storm (Kp 5)' }] },
         { label: 'Wind mi/s', color: '--s1', scale: 'v', axis: 'mi/s', dp: 0,
           data: async () => (S['sw.speed'] || []).map(([t, v]) => [t, v == null ? v : v / QW.KM_PER_MI]) }], o),
-      plot('x-idx', [{ data: d('idx'), label: 'Index', color: '--s1', points: true,
+      () => plot('x-idx', [{ data: d('idx'), label: 'Index', color: '--s1', points: true,
         limits: [{ v: k, label: 'elevated' }, { v: +(k * 0.66).toFixed(2), label: 'watch' }] }], o),
-    ]);
+    ]) {
+      await frame();
+      if (gen !== snapGen) return; // closed or replaced meanwhile
+      await job();
+    }
   }
 
   // ---------- Settings & history ----------
@@ -539,7 +562,7 @@
       }
       // Before collecting, so an open cloud forecast keeps the phone from issuing a duplicate.
       await QW.syncFeed().catch(err => console.warn('Feed sync failed:', err.message));
-      const r = await QW.collect();
+      const r = await QW.collect({ phone: true });
       if (r.errors.length) toast('Some sources failed: ' + r.errors.map(e => e.split(':')[0]).join(', '));
       for (const a of r.alerts) toast(a.title + ' — ' + a.body);
       await notify(r.alerts);

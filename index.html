@@ -60,9 +60,9 @@
 
     <!-- EVENTS -->
     <section id="view-events" class="view">
-      <div class="card"><h2>Forecast scorecard <span class="hint">does it beat chance?</span></h2><div id="score"></div><ul class="list" id="forecasts"></ul></div>
-      <div class="card"><h2>Earthquakes near Florida <span class="hint" id="q-hint"></span></h2><ul class="list" id="quakes"></ul></div>
-      <div class="card"><h2>Alert log</h2><ul class="list" id="alerts"></ul></div>
+      <details class="card fold" id="fold-score" open><summary><h2>Forecast scorecard <span class="hint">cloud collector · does it beat chance?</span></h2></summary><div id="score"></div><ul class="list" id="forecasts"></ul></details>
+      <details class="card fold" id="fold-quakes" open><summary><h2>Earthquakes near Florida <span class="hint" id="q-hint"></span></h2></summary><ul class="list" id="quakes"></ul></details>
+      <details class="card fold" id="fold-alerts" open><summary><h2>Alert log</h2></summary><ul class="list" id="alerts"></ul></details>
     </section>
 
     <!-- SETTINGS -->
@@ -114,7 +114,7 @@
       </div>
     </section>
   </main>
-  <dialog id="snap"><div class="snap-head"><button id="snap-close" aria-label="Close">✕</button></div><div id="snap-body"></div></dialog>
+  <dialog id="snap"><div class="snap-head"><button id="snap-close" aria-label="Close">✕ Close</button></div><div id="snap-body"></div></dialog>
 
   <nav class="tabs">
     <button data-view="dash" class="on">Monitor</button>
@@ -125,7 +125,7 @@
   <div id="toast" class="toast" hidden></div>
 
   <script src="vendor/uPlot.iife.min.js"></script>
-  <script src="js/core.js?v=13"></script>
-  <script src="js/app.js?v=13"></script>
+  <script src="js/core.js?v=14"></script>
+  <script src="js/app.js?v=14"></script>
 </body>
 </html>
