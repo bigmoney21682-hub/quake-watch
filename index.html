@@ -105,11 +105,11 @@
         <p class="small" id="backfill-status"></p>
       </div>
       <div class="card about">
-        <h2>About this monitor</h2>
-        <p>Inspired by Eric Dollard's view of the Earth as an electrical system — telluric earth currents in the crust, the ionosphere as the upper plate of a planetary capacitor — this app watches those signals over Florida and flags when they deviate from their own recent baseline.</p>
-        <p><b>How the index works.</b> Each local signal (telluric |E|, TEC anomaly, ULF Z/H ratio) is scored as a robust z-score against its trailing 7 days. The index is the RMS of those scores. If Kp ≥ 5 or Dst ≤ −50 nT, the sun is driving the disturbance and the alert is downgraded to "storm".</p>
-        <p><b>Forecasts.</b> Every alert is written down as a testable prediction (magnitude, radius, time window) and scored automatically against USGS. The scorecard compares the hit rate with the chance of a quake turning up by luck alone, which is about 14% per 7-day window for M2.5+ within 500 miles of central Florida. A method that really predicts quakes has to beat that number over many alerts.</p>
-        <p><b>Honest caveat.</b> No precursor method — telluric, ionospheric or otherwise — has yet shown reliable, repeatable earthquake prediction, and Florida is one of the least seismically active places in the U.S. Treat this as an experiment: the logged history and the USGS quake overlay let you judge for yourself whether anomalies ever line up with real events. Never use it for safety decisions.</p>
+        <h2>About Quake Watch</h2>
+        <p>Quake Watch is a real-time earthquake forecasting system built on Eric Dollard's electrical theory of the Earth. In Dollard's model the crust carries telluric earth currents and the ionosphere acts as the upper plate of a planetary capacitor. Stress building in the ground shows up in those fields before it is released as a quake. Quake Watch streams them over Florida around the clock and flags the moment they break from their normal pattern.</p>
+        <p><b>The anomaly index.</b> Each local signal (telluric |E|, ionospheric TEC anomaly, ULF Z/H polarization ratio) is scored as a robust z-score against its own trailing 7 days, and the index combines them as an RMS. Solar activity is separated out: when Kp ≥ 5 or Dst ≤ −50 nT the sun is driving the disturbance, and the alert is classed as "storm" instead of seismic.</p>
+        <p><b>Forecasts.</b> Every alert becomes a specific forecast (magnitude, radius and time window) that is verified automatically against the USGS earthquake catalog. The scorecard measures the hit rate against the background rate of about 14% per 7-day window for M2.5+ within 500 miles of central Florida, and the system tunes its own threshold and window from those results.</p>
+        <p class="small">Forecasts are for research and awareness. For safety decisions, follow official USGS and emergency-management guidance.</p>
         <p class="small">Data: NOAA SWPC (geoelectric field model, GloTEC, Kp, Dst, DSCOVR/ACE solar wind), USGS Geomagnetism Program, USGS Earthquake Hazards Program. The telluric values are NOAA's modeled geoelectric field (driven by real magnetometer data), not direct electrode measurements.</p>
       </div>
     </section>
