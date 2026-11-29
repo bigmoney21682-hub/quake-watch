@@ -23,6 +23,8 @@ const KEEP_MS = 10 * 864e5; // keep 10 days of raw samples (index needs 7-day ba
 const KEEP_LONG = { idx: 400 * 864e5, storm: 400 * 864e5 }; // the self-tuner replays these
 const CALIBRATION = resolve(process.env.CALIBRATION_FILE || `${here}/../calibration.json`);
 const FEED = resolve(process.env.FEED_FILE || `${here}/../feed.json`);
+// Last 7 days of every chart series, for the phone app to load at startup. Pushed to the `data` branch.
+const HISTORY = resolve(process.env.HISTORY_FILE || `${here}/state/history.json`);
 
 globalThis.self = globalThis;
 vm.runInThisContext(await readFile(`${here}/../js/core.js`, 'utf8'), { filename: 'core.js' });
@@ -147,6 +149,22 @@ if (process.argv.includes('--test')) {
   }
 }
 await save();
+// Publish 7 days of chart history: per series, times as second deltas and values to 5 significant digits.
+{
+  const from = Date.now() - 7 * 864e5, by = {};
+  for (const [, r] of await storeAll('samples')) {
+    if (r.t < from || r.s === 'storm' || !Number.isFinite(r.v)) continue;
+    (by[r.s] ||= []).push([r.t, r.v]);
+  }
+  const series = {};
+  for (const [s, pts] of Object.entries(by)) {
+    pts.sort((a, b) => a[0] - b[0]);
+    let prev = 0; const dt = [], v = [];
+    for (const [t, x] of pts) { const sec = Math.round(t / 1000); dt.push(sec - prev); prev = sec; v.push(+x.toPrecision(5)); }
+    series[s] = { dt, v };
+  }
+  await writeFile(HISTORY, JSON.stringify({ v: 1, saved: Date.now(), series }));
+}
 // Publish forecasts and recent alerts for the phone app (the workflow commits it when it changes).
 {
   const forecasts = (await storeAll('forecasts')).map(([, f]) => f).sort((x, y) => y.t - x.t);

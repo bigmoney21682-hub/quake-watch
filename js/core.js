@@ -34,6 +34,8 @@
   QW.CALIBRATION_URL = 'https://raw.githubusercontent.com/bigmoney21682-hub/quake-watch/main/calibration.json';
   // ...and its forecasts and alerts here, so ones sent to ntfy while the app was closed show up in it.
   QW.FEED_URL = 'https://raw.githubusercontent.com/bigmoney21682-hub/quake-watch/main/feed.json';
+  // ...and the last 7 days of every chart series, so a freshly opened app has a full week to show.
+  QW.HISTORY_URL = 'https://raw.githubusercontent.com/bigmoney21682-hub/quake-watch/data/history.json';
   const SWPC = 'https://services.swpc.noaa.gov';
   const DAY = 864e5, HOUR = 36e5, MIN = 6e4;
   QW.DAY = DAY; QW.HOUR = HOUR; QW.MIN = MIN;
@@ -477,6 +479,19 @@
       xmax: a.xmax, solarWhy: a.solarWhy, q3: a.q3, expected3: a.expected3, coincidence: a.coincidence,
       scores: Object.fromEntries(Object.entries(a.scores).map(([n, x]) => [n, { z: x.z == null ? null : +x.z.toFixed(2), value: sig(x.value), n: x.n }])) });
     return snap;
+  };
+
+  // Phone side: load the cloud's 7-day history into the local store (samples are keyed by series+time, so repeats overwrite).
+  QW.syncHistory = async function () {
+    const r = await fetch(QW.HISTORY_URL + '?t=' + Math.floor(Date.now() / 6e4), { cache: 'no-store' });
+    if (!r.ok) return null;
+    const h = await r.json();
+    let n = 0;
+    for (const [s, { dt, v }] of Object.entries(h.series || {})) {
+      let sec = 0; const pts = dt.map((d, i) => { sec += d; return [sec * 1000, v[i]]; });
+      await QW.putSamples(s, pts); n += pts.length;
+    }
+    return { saved: h.saved, n };
   };
 
   // ---------- Full collection cycle ----------

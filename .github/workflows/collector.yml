@@ -52,6 +52,7 @@ jobs:
           APP_URL: https://bigmoney21682-hub.github.io/quake-watch/
           QW_SETTINGS: ${{ vars.QW_SETTINGS }}
           TEST: ${{ inputs.test && '1' || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name 'quake-watch-bot'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -67,6 +68,13 @@ jobs:
                 { git pull --rebase -q && git push -q || echo '::warning::snippet push failed'; }
             fi
             ./publish.sh feed.json '{forecasts,alerts}' 'Update cloud forecast feed'
+            # 7-day chart history goes to the `data` branch as a single replaced commit, so it never piles up in main.
+            if [ -f state/history.json ]; then
+              d=$(mktemp -d) && cp state/history.json "$d/" && ( cd "$d" && git init -q -b data && git add history.json && \
+                git -c user.name=quake-watch-bot -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -q -m 'Chart history (last 7 days)' && \
+                git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data ) || echo '::warning::history push failed'
+              rm -rf "$d"
+            fi
             next=$(( ( $(date +%s) / 900 + 1 ) * 900 ))
             [ "$next" -ge "$end" ] && break
             sleep $(( next - $(date +%s) ))

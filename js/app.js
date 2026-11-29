@@ -46,7 +46,7 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v17',
+      'app v18',
     ].filter(Boolean).join(' · ');
   }
 
@@ -607,6 +607,11 @@
     try {
       if (Date.now() - (await QW.getMeta('calSync', 0)) > QW.HOUR) {
         await QW.syncCalibration().catch(() => null); await QW.setMeta('calSync', Date.now());
+      }
+      // A week of history from the cloud, so the charts are full even if the app was closed for days.
+      if (Date.now() - (await QW.getMeta('histSync', 0)) > 30 * QW.MIN) {
+        const h = await QW.syncHistory().catch(err => (console.warn('History sync failed:', err.message), null));
+        if (h) { await QW.setMeta('histSync', Date.now()); if ($('#view-dash').classList.contains('active')) await renderCharts(); }
       }
       // Before collecting, so an open cloud forecast keeps the phone from issuing a duplicate.
       await QW.syncFeed().catch(err => console.warn('Feed sync failed:', err.message));
