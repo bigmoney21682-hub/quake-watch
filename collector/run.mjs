@@ -111,7 +111,8 @@ async function recordStream(url, t) {
   let db = null;
   const enc = await run('ffmpeg', ['-hide_banner', '-y', '-i', raw, '-t', String(SNIP_SEC), '-ac', '1', '-b:a', '48k', '-af', 'volumedetect', out]);
   if (enc.ok) { const m = enc.err.match(/max_volume: (-?[\d.]+) dB/); db = m ? +m[1] : null; await unlink(raw); }
-  else await rename(raw, out);
+  else if (/\.mp3(\?|$)/.test(url)) await rename(raw, out);
+  else { await unlink(raw); throw new Error('ffmpeg is needed to convert this stream to MP3'); }
   return { url: `snippets/${name}`, sec: SNIP_SEC, maxDb: db, source: url };
 }
 QW.onSnapshot = async (snap, st) => {

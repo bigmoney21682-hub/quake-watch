@@ -15,12 +15,21 @@
     magStation: 'BSL',      // Stennis Space Center, MS — closest USGS observatory to Florida
     forecastDays: 7,        // a precursor alert predicts a quake within this many days…
     forecastMag: 2.5,       // …at or above this magnitude, inside radiusKm
-    streamUrl: 'https://hakasays.com:3448/EPDAntennaField.mp3', // EPD Laboratories long-line antenna, Tonopah NV (Icecast)
+    streamUrl: 'https://dk7fc.info/live-stream.php?stream=vlf44', // VLF receiver in Pennsylvania, via dk7fc.info (Ogg Vorbis)
     autoTune: true,         // let the backtest below pick anomalyThreshold + forecastDays
   };
   // Settings the self-tuner may change. Radius and forecast magnitude stay fixed on purpose:
   // widening them only makes hits easier by luck, which is not learning.
   QW.TUNED = ['anomalyThreshold', 'forecastDays'];
+  // Live earth-signal (natural VLF radio) streams. The dk7fc.info set is listed at https://dk7fc.info/vlfstreams.html.
+  QW.STREAMS = [
+    { name: 'Pennsylvania, USA (VLF)', url: 'https://dk7fc.info/live-stream.php?stream=vlf44', ogg: true },
+    { name: 'Cumiana, Italy (VLF)', url: 'https://dk7fc.info/live-stream.php?stream=vlf15', ogg: true },
+    { name: 'Heidelberg, Germany (VLF)', url: 'https://dk7fc.info/live-stream.php?stream=vlf41', ogg: true },
+    { name: 'Heathcote, Australia (VLF)', url: 'https://dk7fc.info/live-stream.php?stream=vlf39', ogg: true },
+    { name: 'Tonopah, Nevada (EPD Labs, MP3)', url: 'https://hakasays.com:3448/EPDAntennaField.mp3' },
+  ];
+  const OLD_DEFAULT_STREAM = 'https://hakasays.com:3448/EPDAntennaField.mp3';
   // The cloud collector publishes what it learned here so the phone uses the same settings.
   QW.CALIBRATION_URL = 'https://raw.githubusercontent.com/bigmoney21682-hub/quake-watch/main/calibration.json';
   // ...and its forecasts and alerts here, so ones sent to ntfy while the app was closed show up in it.
@@ -106,6 +115,8 @@
   QW.settings = async () => {
     const s = Object.assign({}, QW.DEFAULTS, await QW.getMeta('settings', {}));
     const cal = await QW.getMeta('calibration');
+    // EPD was the old default and went silent; move people who never picked a station on purpose.
+    if (s.streamUrl === OLD_DEFAULT_STREAM && !s.streamPicked) s.streamUrl = QW.DEFAULTS.streamUrl;
     if (s.autoTune && cal && cal.values) for (const k of QW.TUNED) if (cal.values[k] != null) s[k] = cal.values[k];
     return s;
   };

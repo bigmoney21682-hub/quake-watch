@@ -46,7 +46,7 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v16',
+      'app v17',
     ].filter(Boolean).join(' · ');
   }
 
@@ -90,22 +90,37 @@
     if (st.streamUrl) {
       if (el.dataset.src !== st.streamUrl) {
         el.dataset.src = st.streamUrl;
-        el.innerHTML = `<audio controls preload="none" src="${st.streamUrl.replace(/"/g, '&quot;')}"></audio><p class="small" id="stream-status">Tap play to connect.</p>`;
+        const known = QW.STREAMS.find(x => x.url === st.streamUrl);
+        const opts = QW.STREAMS.map(x => `<option value="${x.url}"${x === known ? ' selected' : ''}>${x.name}</option>`).join('')
+          + (known ? '' : '<option selected value="">Custom (set in Settings)</option>');
+        el.innerHTML = `<select id="stream-pick" class="wide">${opts}</select>
+          <audio controls preload="none" src="${st.streamUrl.replace(/"/g, '&quot;')}"></audio><p class="small" id="stream-status">Tap play to connect.</p>`;
         const au = el.querySelector('audio'), ss = el.querySelector('#stream-status');
         const say = t => { ss.textContent = t; };
-        au.onplay = () => say('Connecting…');
+        el.querySelector('#stream-pick').onchange = e => {
+          if (!e.target.value) return;
+          saveSetting('streamUrl', e.target.value).then(() => saveSetting('streamPicked', true)).then(renderForecast);
+        };
+        const oggNoGo = (known?.ogg || /\.ogg(\?|$)/.test(st.streamUrl)) && !au.canPlayType('audio/ogg; codecs=vorbis');
+        if (oggNoGo) say("This device can't play this station's Ogg format (iPhones need iOS 26 or newer). Pick the Tonopah MP3 station or update iOS. Warning clips on forecast pages still play: they're saved as MP3.");
+        let stall = null;
+        au.onplay = () => {
+          say('Connecting…'); clearTimeout(stall);
+          stall = setTimeout(() => { if (!au.paused && au.readyState < 3) say("This station hasn't started after 15 seconds. It may be offline, or this device may not handle its stream format: pick another station above (Tonopah is MP3)."); }, 15000);
+        };
         au.onwaiting = () => say('Buffering…');
         let lvTimer = null;
         const check = async () => {
           const lv = await streamLevel(st.streamUrl).catch(() => null);
           if (au.paused) return;
-          if (!lv) say('Connected and receiving audio. (Couldn\'t measure its level.) If you hear nothing, check your volume.');
+          if (!lv) say('Connected and receiving audio. If you hear nothing, check your volume and the silent switch. Natural VLF is mostly crackle (sferics from lightning), with occasional whistles and dawn chorus.');
           else if (lv.peak <= -80) say(`Connected, but the station is sending silence right now (level ${lv.peak.toFixed(0)} dB, the digital floor). Nothing is wrong on your end; EPD Labs sometimes runs it this way between sessions. Checking again every 30 s.`);
           else say(`Connected and receiving audio · level ${lv.rms.toFixed(0)} dB average, ${lv.peak.toFixed(0)} dB peak. If you hear nothing, check your volume and the silent switch.`);
         };
-        au.onplaying = () => { say('Connected. Measuring the signal level…'); check(); clearInterval(lvTimer); lvTimer = setInterval(check, 30000); };
+        au.onplaying = () => { clearTimeout(stall); say('Connected. Measuring the signal level…'); check(); clearInterval(lvTimer); lvTimer = setInterval(check, 30000); };
         au.onpause = () => { clearInterval(lvTimer); say('Paused.'); };
-        au.onerror = () => say("Couldn't play this stream: the station may be offline, or the link points to a web page instead of the audio itself.");
+        au.onerror = () => say(oggNoGo ? "This device can't play this station's Ogg format (iPhones need iOS 26 or newer). Pick the Tonopah MP3 station or update iOS."
+          : "Couldn't play this stream: the station may be offline (try another one above), or the link points to a web page instead of the audio itself.");
       }
     } else {
       el.dataset.src = '';
@@ -457,7 +472,7 @@
   $('#s-stream').onchange = e => {
     const v = e.target.value.trim() || QW.DEFAULTS.streamUrl;
     e.target.value = v;
-    saveSetting('streamUrl', v).then(renderForecast);
+    saveSetting('streamUrl', v).then(() => saveSetting('streamPicked', true)).then(renderForecast);
   };
   $('#s-auto').onchange = e => saveSetting('autoTune', e.target.checked).then(renderSettings).then(() => renderStatus());
   $('#s-thresh').onchange = e => saveSetting('anomalyThreshold', +e.target.value).then(() => renderStatus());
