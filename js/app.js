@@ -456,7 +456,8 @@
     if (gen !== snapGen) return;
     $('#snap-body').innerHTML = html;
     if (!snap) return;
-    const S = snap.series, b = snap.bands || {}, k = snap.k;
+    const S = snap.series, k = snap.k, b = { ...(snap.bands || {}) };
+    for (const key of ['tell.E', 'ulf']) if (b[key]) b[key] = { ...b[key], lo: Math.max(0, b[key].lo) }; // these can't go below zero
     const d = key => async () => S[key] || [];
     const o = { from: snap.t - 2 * QW.DAY, to: snap.t + 5 * QW.MIN, mark: snap.t, height: 180, sync: 'snap' };
     quakes = await QW.getQuakes();
