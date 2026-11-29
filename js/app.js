@@ -46,7 +46,7 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v11',
+      'app v13',
     ].filter(Boolean).join(' · ');
   }
 
@@ -97,7 +97,7 @@
          <p class="small">${done.length < 10 ? 'Too few forecasts to judge yet. It needs at least 10–20 before the comparison means anything.' : hits.length > expected * 1.5 ? 'Running ahead of chance so far.' : 'Not beating chance so far.'}</p>`
       : `<p class="small">No forecasts scored yet.${baseTxt}</p>`;
     $('#forecasts').innerHTML = fcs.slice(0, 50).map(f =>
-      `<li><span class="mag fc-${f.status}">${f.status.toUpperCase()}</span><span>M${f.mag}+ · ${QW.mi(f.radiusKm)} mi · ${f.trigger}<br><span class="small">${
+      `<li class="tap" data-fc="${f.id}"><span class="mag fc-${f.status}">${f.status.toUpperCase()}</span><span>M${f.mag}+ · ${QW.mi(f.radiusKm)} mi · ${f.trigger}<br><span class="small">${
         f.quake ? `M${f.quake.mag.toFixed(1)} ${QW.imperial(f.quake.place)}, ${(f.lead / QW.DAY).toFixed(1)} d lead` : f.detail || ''}</span></span><span class="when">${fmtT(f.t)}</span></li>`).join('');
   }
 
@@ -173,9 +173,20 @@
     };
   }
 
+  // Solid vertical line at the moment a warning fired.
+  function markPlugin(t) {
+    return { hooks: { draw: [u => {
+      const { ctx } = u, dpr = devicePixelRatio, x = Math.round(u.valToPos(t / 1000, 'x', true));
+      ctx.save(); ctx.strokeStyle = css('--s1'); ctx.fillStyle = css('--s1'); ctx.lineWidth = 2 * dpr; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(x, u.bbox.top); ctx.lineTo(x, u.bbox.top + u.bbox.height); ctx.stroke();
+      ctx.font = `bold ${10 * dpr}px system-ui`; ctx.textAlign = 'right'; ctx.fillText('trigger', x - 4 * dpr, u.bbox.top + u.bbox.height - 6 * dpr);
+      ctx.restore();
+    }] } };
+  }
+
   async function plot(id, defs, opts = {}) {
     const el = document.getElementById(id);
-    const from = rangeH ? Date.now() - rangeH * QW.HOUR : 0;
+    const from = opts.from ?? (rangeH ? Date.now() - rangeH * QW.HOUR : 0), to = opts.to ?? Date.now();
     const raw = await Promise.all(defs.map(d => d.data ? d.data(from) : QW.getSeries(d.s, from)));
     if (charts[id]) { charts[id].destroy(); delete charts[id]; }
     if (!raw.some(r => r.length)) { el.innerHTML = '<div class="empty">No data in this range yet — history builds up as the app runs.</div>'; return; }
@@ -183,8 +194,8 @@
     const tables = raw.map(r => [r.map(p => p[0] / 1000), r.map(p => p[1])]);
     const data = uPlot.join(tables.map(t => t[0].length ? t : [[from / 1000], [null]]));
     const axisStyle = { stroke: css('--muted'), grid: { stroke: css('--line'), width: 1 }, ticks: { stroke: css('--line') } };
-    const xMin = rangeH ? from / 1000 : Math.min(...tables.filter(t => t[0].length).map(t => t[0][0]));
-    const scales = { x: { time: true, range: () => [xMin, Date.now() / 1000] } }, axes = [Object.assign({}, axisStyle)];
+    const xMin = from ? from / 1000 : Math.min(...tables.filter(t => t[0].length).map(t => t[0][0]));
+    const scales = { x: { time: true, range: () => [xMin, to / 1000] } }, axes = [Object.assign({}, axisStyle)];
     const seen = new Set();
     defs.forEach(d => {
       const sc = d.scale || 'y';
@@ -203,7 +214,7 @@
     })));
     charts[id] = new uPlot({
       width: el.clientWidth, height: opts.height || 220, scales, axes, series,
-      cursor: { sync: { key: 'qw' } }, legend: { live: true }, plugins: [limitsPlugin(defs), quakeMarkers()],
+      cursor: { sync: { key: 'qw' } }, legend: { live: true }, plugins: [limitsPlugin(defs), quakeMarkers(), ...(opts.mark ? [markPlugin(opts.mark)] : [])],
     }, data, el);
   }
 
@@ -265,8 +276,86 @@
     await renderScore();
     const al = await QW.getAlerts();
     $('#alerts').innerHTML = al.length ? al.slice(0, 200).map(a =>
-      `<li><span class="mag">${{ quake: '⚑', forecast: '◎', verify: '✓', coincidence: '☉' }[a.kind] || '◆'}</span><span><b>${QW.imperial(a.title)}</b><br><span class="small">${QW.imperial(a.body) || ''}</span></span><span class="when">${fmtT(a.t)}</span></li>`).join('')
+      `<li${a.ft || a.snap ? ` class="tap" data-al="${a.id}"` : ''}><span class="mag">${{ quake: '⚑', forecast: '◎', verify: '✓', coincidence: '☉' }[a.kind] || '◆'}</span><span><b>${QW.imperial(a.title)}</b><br><span class="small">${QW.imperial(a.body) || ''}</span></span><span class="when">${fmtT(a.t)}</span></li>`).join('')
       : '<li class="empty">No alerts yet.</li>';
+  }
+
+  // ---------- Warning snapshot ----------
+  $('#forecasts').onclick = async e => {
+    const li = e.target.closest('[data-fc]'); if (!li) return;
+    const f = (await QW.getForecasts()).find(x => x.id === +li.dataset.fc);
+    if (f) showSnapshot({ f, title: `Forecast: M${f.mag}+ within ${QW.mi(f.radiusKm)} miles`, t: f.t });
+  };
+  $('#alerts').onclick = async e => {
+    const li = e.target.closest('[data-al]'); if (!li) return;
+    const a = (await QW.getAlerts()).find(x => x.id === +li.dataset.al); if (!a) return;
+    const f = a.ft ? (await QW.getForecasts()).filter(x => Math.abs(x.t - a.ft) < QW.HOUR).sort((x, y) => Math.abs(x.t - a.ft) - Math.abs(y.t - a.ft))[0] : null;
+    showSnapshot({ f, snap: a.snap, title: QW.imperial(a.title), body: QW.imperial(a.body), t: a.ft || a.t });
+  };
+  $('#snap-close').onclick = () => $('#snap').close();
+  $('#snap').addEventListener('close', () => { for (const id of Object.keys(charts)) if (id.startsWith('x-')) { charts[id].destroy(); delete charts[id]; } });
+
+  async function showSnapshot({ f, snap, title, body, t }) {
+    snap = snap || f?.snap;
+    let rebuilt = false;
+    if (!snap) { // older warnings: rebuild the charts from this device's own history if it has that period
+      const s = await QW.snapshot(t);
+      if (Object.values(s.series).some(p => p.length)) { snap = s; rebuilt = true; }
+    }
+    const sign = z => z == null ? '—' : (z >= 0 ? '+' : '') + z.toFixed(2);
+    const row = (k, v) => v == null || v === '' ? '' : `<tr><th>${k}</th><td>${v}</td></tr>`;
+    let html = `<h2>${title}</h2><p class="small">Triggered ${fmtT(t)}${f?.src === 'cloud' ? ' · issued by the cloud collector' : ''}</p>`;
+    if (body) html += `<p>${body}</p>`;
+    if (f) {
+      const res = f.status === 'hit' ? `<b>HIT</b>: M${f.quake.mag.toFixed(1)} ${QW.imperial(f.quake.place)}, ${(f.lead / QW.DAY).toFixed(1)} days after`
+        : f.status === 'miss' ? '<b>MISS</b>: no qualifying quake in the window' : `<b>OPEN</b> until ${fmtT(f.until)}`;
+      html += `<table class="kv">${row('Prediction', `M${f.mag}+ within ${QW.mi(f.radiusKm)} miles by ${fmtT(f.until)}`)}${row('Result', res)}
+        ${row('Trigger', `${f.trigger}${f.detail ? ' · ' + f.detail : ''}`)}${row('Chance by luck alone', f.baseChance != null ? `≈${Math.round(f.baseChance * 100)}%` : null)}</table>`;
+    }
+    if (snap && snap.scores) {
+      html += `<h3>Levels at trigger</h3><table class="kv">
+        ${row('Precursor index', `<b>${snap.index == null ? '—' : snap.index.toFixed(2)}</b> (elevated at ${snap.k}, watch at ${(snap.k * 0.66).toFixed(2)}) · ${snap.level}`)}
+        ${Object.entries(snap.scores).map(([n, x]) => row(n, `z <b class="${x.z != null && Math.abs(x.z) >= 3 ? 'hotz' : ''}">${sign(x.z)}</b> · value ${x.value ?? '—'} · ${x.n} baseline pts`)).join('')}
+        ${row('Kp / Ap', [snap.kp?.toFixed(1), snap.ap].filter(v => v != null).join(' / ') || null)}${row('Dst', snap.dst != null ? snap.dst + ' nT' : null)}
+        ${row('F10.7', snap.f107 != null ? snap.f107.toFixed(0) + ' sfu' : null)}${row('X-ray', snap.xray != null ? QW.xrayClass(snap.xray) + (snap.xmax ? ` (24 h max ${QW.xrayClass(snap.xmax)})` : '') : null)}
+        ${row('Solar input', snap.solarWhy?.length ? snap.solarWhy.join(', ') : 'normal')}${row('Geomagnetic storm', snap.storm ? 'yes' : 'no')}
+        ${row('Quakes in 3 days', snap.q3 != null ? `${snap.q3} (≈${snap.expected3.toFixed(1)} usual)` : null)}</table>
+        <p class="small">${snap.reason || ''}</p>`;
+    } else if (rebuilt) {
+      html += `<p class="small">This warning was issued before snapshots were recorded. The charts below are rebuilt from this device's own history for that period, so the exact scores at the trigger aren't available.</p>`;
+    } else {
+      html += `<p class="small">No snapshot is available: this warning was issued before snapshots were recorded, and this device has no history for that period.</p>`;
+    }
+    const C = { tell: 'Telluric currents', iono: 'Ionosphere TEC', mag: 'Magnetometer', ulf: 'ULF polarization', sun: 'Sun', space: 'Space weather', idx: 'Precursor index' };
+    if (snap) html += `<h3>Charts, 48 h before trigger</h3>` + Object.entries(C).map(([c, n]) => `<h4>${n}</h4><div class="chart" id="x-${c}"></div>`).join('');
+    $('#snap-body').innerHTML = html;
+    $('#snap').showModal();
+    if (!snap) return;
+    const S = snap.series, b = snap.bands || {}, k = snap.k;
+    const d = key => async () => S[key] || [];
+    const o = { from: snap.t - 2 * QW.DAY, to: snap.t + 5 * QW.MIN, mark: snap.t, height: 180 };
+    quakes = await QW.getQuakes();
+    await Promise.all([
+      plot('x-tell', [
+        { data: d('tell.E'), label: '|E| mV/km', color: '--s1', points: true, band: b['tell.E'] },
+        { data: d('tell.Ex'), label: 'Ex', color: '--s2' }, { data: d('tell.Ey'), label: 'Ey', color: '--s3' }], o),
+      plot('x-iono', [
+        { data: d('iono.TEC'), label: 'TEC (TECU)', color: '--s2', axis: 'TECU', points: true },
+        { data: d('iono.dTEC'), label: 'Anomaly (TECU)', color: '--s1', scale: 'd', axis: 'Δ TECU', points: true, band: b['iono.dTEC'] }], o),
+      plot('x-mag', [
+        { data: d('geo.H'), label: 'H (nT)', color: '--s2', axis: 'H nT', dp: 1 },
+        { data: d('geo.Z'), label: 'Z (nT)', color: '--s3', scale: 'z', axis: 'Z nT', dp: 1 }], o),
+      plot('x-ulf', [{ data: d('ulf'), label: 'Z/H ratio', color: '--s4', dp: 3, band: b.ulf }], o),
+      plot('x-sun', [
+        { data: d('sun.Xray'), label: 'X-ray', color: '--s1', scale: 'xr', log: true, axis: 'W/m²', fmt: QW.xrayClass, fmtAxis: v => QW.xrayClass(v) },
+        { data: d('sun.F107'), label: 'F10.7 sfu', color: '--s2', scale: 'f', axis: 'sfu', dp: 0, points: true }], o),
+      plot('x-space', [
+        { data: d('sw.Kp'), label: 'Kp', color: '--s4', step: true, range: [0, 9], axis: 'Kp', dp: 2, limits: [{ v: 5, label: 'storm (Kp 5)' }] },
+        { label: 'Wind mi/s', color: '--s1', scale: 'v', axis: 'mi/s', dp: 0,
+          data: async () => (S['sw.speed'] || []).map(([t, v]) => [t, v == null ? v : v / QW.KM_PER_MI]) }], o),
+      plot('x-idx', [{ data: d('idx'), label: 'Index', color: '--s1', points: true,
+        limits: [{ v: k, label: 'elevated' }, { v: +(k * 0.66).toFixed(2), label: 'watch' }] }], o),
+    ]);
   }
 
   // ---------- Settings & history ----------

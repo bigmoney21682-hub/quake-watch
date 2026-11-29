@@ -1,10 +1,14 @@
 # Runs the Quake Watch collector in the cloud and pushes alerts to ntfy, so an iPhone
 # gets notified even when the app is closed. History is kept between runs in the Actions cache.
+#
+# GitHub's scheduler is unreliable (scheduled runs are often hours late), so each run stays up
+# for ~5.5 hours collecting on every quarter hour, then starts its own successor. The hourly
+# schedule is only a backstop to restart the chain if it ever breaks.
 name: Background alerts
 
 on:
   schedule:
-    - cron: '*/15 * * * *'   # GitHub may delay scheduled runs by several minutes
+    - cron: '7 * * * *'
   workflow_dispatch:
     inputs:
       test:
@@ -14,15 +18,16 @@ on:
 
 concurrency:
   group: collector
-  cancel-in-progress: false
+  cancel-in-progress: false   # a queued run waits for the current one, which keeps the chain going
 
 permissions:
-  contents: write   # to commit calibration.json when the self-tuner's result changes
+  contents: write   # to commit calibration.json and feed.json when they change
+  actions: write    # to start the next run
 
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,40 +43,35 @@ jobs:
           path: collector/state
           key: qw-state-${{ github.run_id }}
           restore-keys: qw-state-
-      - name: Collect and alert
+      - name: Collect and alert every 15 minutes
         working-directory: collector
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           APP_URL: https://bigmoney21682-hub.github.io/quake-watch/
           QW_SETTINGS: ${{ vars.QW_SETTINGS }}
-        run: node run.mjs ${{ inputs.test && '--test' || '' }}
-      - name: Publish calibration
-        if: success()
+          TEST: ${{ inputs.test && '1' || '' }}
         run: |
-          git add calibration.json 2>/dev/null || exit 0
-          # Ignore the timestamp: commit only when the learned values or status actually change.
-          if git diff --cached --quiet -- calibration.json; then exit 0; fi
-          if git show HEAD:calibration.json >/dev/null 2>&1 && \
-             [ "$(git show HEAD:calibration.json | jq -c '{values,status,n:[.candidates[]?.n]}')" = "$(jq -c '{values,status,n:[.candidates[]?.n]}' calibration.json)" ]; then exit 0; fi
           git config user.name 'quake-watch-bot'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Update self-tuned calibration' -- calibration.json
-          git pull --rebase -q && git push -q
-      - name: Publish forecasts and alerts
-        if: success()
-        run: |
-          git add feed.json 2>/dev/null || exit 0
-          # Ignore the timestamp: commit only when forecasts or alerts actually change.
-          if git diff --cached --quiet -- feed.json; then exit 0; fi
-          if git show HEAD:feed.json >/dev/null 2>&1 && \
-             [ "$(git show HEAD:feed.json | jq -c '{forecasts,alerts}')" = "$(jq -c '{forecasts,alerts}' feed.json)" ]; then exit 0; fi
-          git config user.name 'quake-watch-bot'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Update cloud forecast feed' -- feed.json
-          git pull --rebase -q && git push -q
+          if [ -n "$TEST" ]; then node run.mjs --test; exit; fi
+          end=$(( $(date +%s) + 325 * 60 ))
+          while :; do
+            git pull --rebase -q || true   # pick up code pushed since this run started
+            node run.mjs || echo "::warning::collector run failed"
+            ./publish.sh calibration.json '{values,status,n:[.candidates[]?.n]}' 'Update self-tuned calibration'
+            ./publish.sh feed.json '{forecasts,alerts}' 'Update cloud forecast feed'
+            next=$(( ( $(date +%s) / 900 + 1 ) * 900 ))
+            [ "$next" -ge "$end" ] && break
+            sleep $(( next - $(date +%s) ))
+          done
       - name: Save history
         if: always()
         uses: actions/cache/save@v4
         with:
           path: collector/state
           key: qw-state-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Start the next run
+        if: always() && !inputs.test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run collector.yml --ref main -R ${{ github.repository }}

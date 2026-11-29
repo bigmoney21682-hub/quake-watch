@@ -421,6 +421,7 @@
         // Keep a local verdict if the cloud has not scored it yet.
         if (cf.status === 'open' && local.status !== 'open') continue;
         rec.id = local.id; if (!local.cid) { rec.t = local.t; rec.until = local.until; }
+        if (!rec.snap && local.snap) rec.snap = local.snap;
         await QW.putForecast(rec);
       } else await QW.addForecast(rec);
     }
@@ -431,6 +432,38 @@
       await QW.addAlert(a);
     }
     return feed;
+  };
+
+  /* Freeze what every chart looked like when a warning fired, so it can be reviewed later.
+   * Series cover the 48 h before t, thinned to keep each bucket's low and high points (spikes survive). */
+  QW.SNAP_SERIES = ['tell.E', 'tell.Ex', 'tell.Ey', 'iono.TEC', 'iono.dTEC', 'geo.H', 'geo.Z', 'sun.Xray', 'sun.F107', 'sw.Kp', 'sw.speed', 'idx'];
+  const thin = (pts, n = 120) => {
+    if (pts.length <= n * 2) return pts;
+    const out = [], size = Math.ceil(pts.length / n);
+    for (let i = 0; i < pts.length; i += size) {
+      const b = pts.slice(i, i + size);
+      let lo = b[0], hi = b[0];
+      for (const p of b) { if (p[1] < lo[1]) lo = p; if (p[1] > hi[1]) hi = p; }
+      if (lo === hi) out.push(lo); else out.push(...(lo[0] < hi[0] ? [lo, hi] : [hi, lo]));
+    }
+    return out;
+  };
+  const sig = v => v == null ? v : +v.toPrecision(5);
+  QW.snapshot = async function (t = Date.now(), a = null, k = null) {
+    const from = t - 2 * DAY, from8 = t - 8 * DAY;
+    const st = await QW.settings();
+    k = k ?? st.anomalyThreshold;
+    const series = {};
+    for (const s of QW.SNAP_SERIES) series[s] = thin(await QW.getSeries(s, from, t)).map(([x, v]) => [x, sig(v)]);
+    const [E8, T8, H8, Z8] = await Promise.all(['tell.E', 'iono.dTEC', 'geo.H', 'geo.Z'].map(s => QW.getSeries(s, from8, t)));
+    const pol = QW.polarization(H8, Z8);
+    series.ulf = pol.filter(p => p[0] >= from).map(([x, v]) => [x, sig(v)]);
+    const band = b => b && { lo: sig(b.lo), hi: sig(b.hi), median: sig(b.median), k: b.k };
+    const snap = { t, k, series, bands: { 'tell.E': band(QW.baselineBand(E8, k, t)), 'iono.dTEC': band(QW.baselineBand(T8, k, t)), ulf: band(QW.baselineBand(pol, k, t)) } };
+    if (a) Object.assign(snap, { index: a.index, level: a.level, reason: a.reason, storm: !!a.storm, kp: a.kp, ap: a.ap, dst: a.dst, f107: a.f107, xray: a.xray,
+      xmax: a.xmax, solarWhy: a.solarWhy, q3: a.q3, expected3: a.expected3, coincidence: a.coincidence,
+      scores: Object.fromEntries(Object.entries(a.scores).map(([n, x]) => [n, { z: x.z == null ? null : +x.z.toFixed(2), value: sig(x.value), n: x.n }])) });
+    return snap;
   };
 
   // ---------- Full collection cycle ----------
@@ -463,22 +496,27 @@
     const prevCo = await QW.getMeta('lastCoincidence', false);
     const fcs = await QW.getForecasts();
     let open = fcs.find(f => f.status === 'open');
+    let snap = null; // taken once per cycle, only when a warning fires
+    const takeSnap = async () => snap || (snap = await QW.snapshot(a.t, a, st.anomalyThreshold).catch(() => null));
     const issue = async (trigger, detail) => {
       if (open) return; // one forecast window at a time, so each one is scored independently
-      const f = { t: Date.now(), until: Date.now() + st.forecastDays * DAY, mag: st.forecastMag, radiusKm: st.radiusKm,
-        trigger, detail, index: a.index, threshold: st.anomalyThreshold, status: 'open' };
+      const f = { t: a.t, until: a.t + st.forecastDays * DAY, mag: st.forecastMag, radiusKm: st.radiusKm,
+        trigger, detail, index: a.index, threshold: st.anomalyThreshold, status: 'open', snap: await takeSnap() };
       try { f.baseChance = QW.chance((await QW.baseRate(st)).perDay, st.forecastDays); } catch {}
       f.id = await QW.addForecast(f); open = f;
-      alerts.push({ kind: 'forecast', title: `Forecast: M${st.forecastMag}+ within ${QW.mi(st.radiusKm)} miles in ${st.forecastDays} days`,
+      alerts.push({ kind: 'forecast', ft: f.t, title: `Forecast: M${st.forecastMag}+ within ${QW.mi(st.radiusKm)} miles in ${st.forecastDays} days`,
         body: `${detail}` + (f.baseChance != null ? ` · chance by luck alone ≈ ${Math.round(f.baseChance * 100)}%` : '') });
     };
     if (a.level === 'elevated' && prev !== 'elevated') {
-      alerts.push({ kind: 'anomaly', title: 'Precursor index elevated', body: `Index ${a.index.toFixed(2)} — ${a.reason}` });
+      // Linked to the forecast it opens; if one is already open, the alert keeps its own snapshot.
+      alerts.push({ kind: 'anomaly', title: 'Precursor index elevated', body: `Index ${a.index.toFixed(2)} — ${a.reason}`,
+        ...(open ? { snap: await takeSnap() } : { ft: a.t }) });
       await issue('telluric/ionospheric anomaly', `Index ${a.index.toFixed(2)}: ` + Object.entries(a.scores)
         .filter(([, s]) => s.z != null && Math.abs(s.z) >= 2).map(([k, s]) => `${k} z${s.z >= 0 ? '+' : ''}${s.z.toFixed(1)}`).join(', '));
     }
     if (a.coincidence && !prevCo) {
-      alerts.push({ kind: 'coincidence', title: 'Solar + seismic activity rising together', body: a.coincidence });
+      alerts.push({ kind: 'coincidence', title: 'Solar + seismic activity rising together', body: a.coincidence,
+        ...(open ? { snap: await takeSnap() } : { ft: a.t }) });
       await issue('solar/seismic coincidence', a.coincidence);
     }
     await QW.setMeta('lastLevel', a.level);

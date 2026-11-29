@@ -73,3 +73,17 @@ h2 { font-size: 15px; margin: 0 0 8px; font-weight: 650; }
 .warn:empty { display: none; } .warn { color: var(--watch); margin: 6px 0; }
 #test-notify { margin: 4px 0 8px; }
 .mono { font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+
+.list li.tap { cursor: pointer; } .list li.tap:active { opacity: .6; }
+.list li.tap::after { content: '›'; color: var(--muted); padding-left: 2px; }
+#snap { width: min(720px, 100vw); max-width: 100vw; max-height: 100dvh; margin: auto; padding: 0 16px 24px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--card); color: inherit; overflow-y: auto; }
+#snap::backdrop { background: rgb(0 0 0 / .5); }
+.snap-head { position: sticky; top: 0; display: flex; justify-content: flex-end; padding: 10px 0 0; background: var(--card); z-index: 1; }
+#snap-close { font-size: 18px; background: none; border: 0; color: inherit; padding: 6px 10px; cursor: pointer; }
+#snap h2 { margin-top: 0; } #snap h3 { margin: 18px 0 6px; font-size: 15px; } #snap h4 { margin: 14px 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+#snap .chart { min-height: 180px; }
+.kv { width: 100%; border-collapse: collapse; font-size: 13px; }
+.kv th { text-align: left; font-weight: 500; color: var(--muted); padding: 5px 10px 5px 0; vertical-align: top; white-space: nowrap; }
+.kv td { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.hotz { color: var(--watch); }
