@@ -21,6 +21,7 @@ const APP_URL = process.env.APP_URL || '';
 const KEEP_MS = 10 * 864e5; // keep 10 days of raw samples (index needs 7-day baselines)
 const KEEP_LONG = { idx: 400 * 864e5, storm: 400 * 864e5 }; // the self-tuner replays these
 const CALIBRATION = resolve(process.env.CALIBRATION_FILE || `${here}/../calibration.json`);
+const FEED = resolve(process.env.FEED_FILE || `${here}/../feed.json`);
 
 globalThis.self = globalThis;
 vm.runInThisContext(await readFile(`${here}/../js/core.js`, 'utf8'), { filename: 'core.js' });
@@ -108,3 +109,9 @@ if (process.argv.includes('--test')) {
   }
 }
 await save();
+// Publish forecasts and recent alerts for the phone app (the workflow commits it when it changes).
+{
+  const forecasts = (await storeAll('forecasts')).map(([, f]) => f).sort((x, y) => y.t - x.t);
+  const alerts = (await storeAll('alerts')).map(([, a]) => a).filter(a => a.t >= Date.now() - 30 * 864e5).sort((x, y) => y.t - x.t);
+  await writeFile(FEED, JSON.stringify({ v: 1, saved: Date.now(), forecasts, alerts }, null, 1) + '\n');
+}

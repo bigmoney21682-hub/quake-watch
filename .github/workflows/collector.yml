@@ -57,6 +57,18 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Update self-tuned calibration' -- calibration.json
           git pull --rebase -q && git push -q
+      - name: Publish forecasts and alerts
+        if: success()
+        run: |
+          git add feed.json 2>/dev/null || exit 0
+          # Ignore the timestamp: commit only when forecasts or alerts actually change.
+          if git diff --cached --quiet -- feed.json; then exit 0; fi
+          if git show HEAD:feed.json >/dev/null 2>&1 && \
+             [ "$(git show HEAD:feed.json | jq -c '{forecasts,alerts}')" = "$(jq -c '{forecasts,alerts}' feed.json)" ]; then exit 0; fi
+          git config user.name 'quake-watch-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update cloud forecast feed' -- feed.json
+          git pull --rebase -q && git push -q
       - name: Save history
         if: always()
         uses: actions/cache/save@v4

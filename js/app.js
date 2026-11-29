@@ -448,6 +448,8 @@
       if (Date.now() - (await QW.getMeta('calSync', 0)) > QW.HOUR) {
         await QW.syncCalibration().catch(() => null); await QW.setMeta('calSync', Date.now());
       }
+      // Before collecting, so an open cloud forecast keeps the phone from issuing a duplicate.
+      await QW.syncFeed().catch(err => console.warn('Feed sync failed:', err.message));
       const r = await QW.collect();
       if (r.errors.length) toast('Some sources failed: ' + r.errors.map(e => e.split(':')[0]).join(', '));
       for (const a of r.alerts) toast(a.title + ' — ' + a.body);

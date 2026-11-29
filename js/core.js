@@ -23,6 +23,8 @@
   QW.TUNED = ['anomalyThreshold', 'forecastDays'];
   // The cloud collector publishes what it learned here so the phone uses the same settings.
   QW.CALIBRATION_URL = 'https://raw.githubusercontent.com/bigmoney21682-hub/quake-watch/main/calibration.json';
+  // ...and its forecasts and alerts here, so ones sent to ntfy while the app was closed show up in it.
+  QW.FEED_URL = 'https://raw.githubusercontent.com/bigmoney21682-hub/quake-watch/main/feed.json';
   const SWPC = 'https://services.swpc.noaa.gov';
   const DAY = 864e5, HOUR = 36e5, MIN = 6e4;
   QW.DAY = DAY; QW.HOUR = HOUR; QW.MIN = MIN;
@@ -400,6 +402,35 @@
     const c = await r.json(), mine = await QW.getMeta('calibration');
     if (!mine || c.t > mine.t) await QW.setMeta('calibration', c);
     return c;
+  };
+
+  // Phone side: merge the cloud collector's forecasts and alerts into the local log.
+  // Cloud forecasts carry cid = their id in the collector's store; they are updated in place as the cloud scores them.
+  QW.syncFeed = async function () {
+    const r = await fetch(QW.FEED_URL + '?t=' + Math.floor(Date.now() / 6e4), { cache: 'no-store' });
+    if (!r.ok) return null;
+    const feed = await r.json();
+    const mine = await QW.getForecasts();
+    for (const cf of feed.forecasts || []) {
+      const cid = 'cloud:' + cf.id;
+      const local = mine.find(f => f.cid === cid)
+        || mine.find(f => !f.cid && Math.abs(f.t - cf.t) < 36e5 && f.trigger === cf.trigger); // same window issued by both sides
+      const rec = Object.assign({}, cf, { cid, src: 'cloud' });
+      delete rec.id;
+      if (local) {
+        // Keep a local verdict if the cloud has not scored it yet.
+        if (cf.status === 'open' && local.status !== 'open') continue;
+        rec.id = local.id; if (!local.cid) { rec.t = local.t; rec.until = local.until; }
+        await QW.putForecast(rec);
+      } else await QW.addForecast(rec);
+    }
+    const seen = new Set((await QW.getAlerts()).map(a => a.title + '|' + Math.round(a.t / 6e5)));
+    for (const ca of feed.alerts || []) {
+      if (seen.has(ca.title + '|' + Math.round(ca.t / 6e5))) continue;
+      const a = Object.assign({}, ca, { src: 'cloud' }); delete a.id;
+      await QW.addAlert(a);
+    }
+    return feed;
   };
 
   // ---------- Full collection cycle ----------
