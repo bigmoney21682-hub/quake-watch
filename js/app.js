@@ -46,7 +46,7 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v21',
+      'app v22',
     ].filter(Boolean).join(' · ');
   }
 
@@ -84,8 +84,10 @@
       html += `<p class="small">No active forecast. One opens when the precursor index goes elevated, or when solar activity and local seismic reports rise together.</p>`;
     }
     html += `<p class="small">Solar input: ${a.solarWhy.length ? '<b>rising</b>, ' + a.solarWhy.join(', ') : 'normal'} · Seismic reports: ${a.q3} in 3 days (≈${a.expected3.toFixed(1)} usual)</p>`;
+    if (open) html += `<p class="tap-hint">Tap for the charts and details ›</p>`;
     $('#forecast').innerHTML = html;
     $('#forecast').classList.toggle('active', !!open);
+    $('#forecast').dataset.fc = open ? open.id : '';
     const el = $('#stream');
     if (st.streamUrl) {
       if (el.dataset.src !== st.streamUrl) {
@@ -390,6 +392,12 @@
   });
 
   // ---------- Warning snapshot ----------
+  // Tapping the active forecast on the Monitor tab opens the same details as the scorecard.
+  $('#forecast').onclick = async () => {
+    const id = +$('#forecast').dataset.fc; if (!id) return;
+    const f = (await cloudForecasts()).find(x => x.id === id);
+    if (f) showSnapshot({ f, title: `Forecast: M${f.mag}+ within ${QW.mi(f.radiusKm)} miles`, t: f.t });
+  };
   $('#forecasts').onclick = async e => {
     const li = e.target.closest('[data-fc]'); if (!li) return;
     const f = (await cloudForecasts()).find(x => x.id === +li.dataset.fc);
