@@ -1,7 +1,7 @@
 {
   "name": "Quake Watch Florida",
   "short_name": "Quake Watch",
-  "description": "Experimental telluric, ionospheric and geomagnetic anomaly monitor for Florida, with history logging and alerts.",
+  "description": "Real-time earthquake forecasting for Florida, built on Eric Dollard’s electrical theory of the Earth. Tracks telluric currents, the ionosphere and the geomagnetic field, and flags anomalies before seismic events.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
