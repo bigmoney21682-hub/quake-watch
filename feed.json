@@ -1,0 +1,35 @@
+{
+ "v": 1,
+ "saved": 1795935950186,
+ "forecasts": [
+  {
+   "t": 1795831694575,
+   "until": 1796436494575,
+   "mag": 2.5,
+   "radiusKm": 804.672,
+   "trigger": "telluric/ionospheric anomaly",
+   "detail": "Index 4.27: Telluric |E| z+7.4",
+   "index": 4.26615884459845,
+   "threshold": 3,
+   "status": "open",
+   "baseChance": 0.14223461207629395,
+   "id": 1
+  }
+ ],
+ "alerts": [
+  {
+   "t": 1795831695178,
+   "kind": "anomaly",
+   "title": "Precursor index elevated",
+   "body": "Index 4.27 — Multiple local signals strongly off baseline with quiet space weather.",
+   "id": 1
+  },
+  {
+   "t": 1795831695178,
+   "kind": "forecast",
+   "title": "Forecast: M2.5+ within 500 miles in 7 days",
+   "body": "Index 4.27: Telluric |E| z+7.4 · chance by luck alone ≈ 14%",
+   "id": 2
+  }
+ ]
+}
