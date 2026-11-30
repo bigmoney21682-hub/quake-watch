@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const POLL_MS = 5 * QW.MIN;
-  const BUILD = '2026-11-30a';
+  const BUILD = '2026-11-30b';
   let rangeH = 24, charts = {}, busy = false, quakes = [];
 
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -46,7 +46,7 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v23',
+      'app v24',
     ].filter(Boolean).join(' · ');
   }
 
@@ -420,9 +420,35 @@
   };
   $('#snap-close').onclick = () => $('#snap').close();
   $('#snap').onclick = e => { if (e.target === e.currentTarget) $('#snap').close(); }; // tap outside the panel
-  $('#snap').addEventListener('close', () => { document.body.classList.remove('modal-open'); snapGen++; for (const id of Object.keys(charts)) if (id.startsWith('x-')) { charts[id].destroy(); delete charts[id]; } });
+  $('#snap').addEventListener('close', () => { document.body.classList.remove('modal-open'); snapGen++; if (fcMap) { fcMap.remove(); fcMap = null; } for (const id of Object.keys(charts)) if (id.startsWith('x-')) { charts[id].destroy(); delete charts[id]; } });
 
-  let snapGen = 0;
+  let snapGen = 0, fcMap = null;
+  // Map of a forecast's area (translucent red) and the qualifying quakes that landed in it during the window.
+  async function drawForecastMap(f) {
+    const el = $('#fc-map'); if (!el || !self.L) return;
+    if (fcMap) fcMap.remove();
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    fcMap = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, zoomSnap: 0.25 });
+    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, {
+      subdomains: 'abcd', maxZoom: 12,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    }).addTo(fcMap);
+    // Frame the circle first (a circle can't report its bounds until the map has a view).
+    const dLat = f.radiusKm / 111.32, dLon = dLat / Math.cos(QW.FL.lat * Math.PI / 180);
+    fcMap.fitBounds([[QW.FL.lat - dLat, QW.FL.lon - dLon], [QW.FL.lat + dLat, QW.FL.lon + dLon]], { padding: [8, 8] });
+    const red = '#e5484d';
+    L.circle([QW.FL.lat, QW.FL.lon], { radius: f.radiusKm * 1000, color: red, weight: 2, fillColor: red, fillOpacity: 0.22 }).addTo(fcMap);
+    const end = Math.min(f.until, Date.now());
+    const qs = (await QW.getQuakes()).filter(q => q.t >= f.t && q.t <= end && q.mag >= f.mag && QW.distKm(q) <= f.radiusKm);
+    if (f.quake && !qs.some(q => q.id === f.quake.id)) { const h = quakes.find(q => q.id === f.quake.id); if (h) qs.push(h); }
+    for (const q of qs) {
+      const hit = f.quake && q.id === f.quake.id;
+      L.circleMarker([q.lat, q.lon], { radius: 3 + q.mag * 1.5, color: hit ? (dark ? '#fff' : '#000') : red, weight: hit ? 3 : 1, fillColor: red, fillOpacity: 0.85 })
+        .bindTooltip(`M${q.mag.toFixed(1)} ${QW.imperial(q.place)} · ${fmtT(q.t)}`).addTo(fcMap);
+    }
+    // The dialog may still be laying out when the map is created.
+    requestAnimationFrame(() => fcMap && fcMap.invalidateSize());
+  }
   const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
   async function showSnapshot({ f, snap, title, body, t }) {
     const gen = ++snapGen;
@@ -445,7 +471,9 @@
       const res = f.status === 'hit' ? `<b>HIT</b>: M${f.quake.mag.toFixed(1)} ${QW.imperial(f.quake.place)}, ${(f.lead / QW.DAY).toFixed(1)} days after`
         : f.status === 'miss' ? '<b>MISS</b>: no qualifying quake in the window' : `<b>OPEN</b> until ${fmtT(f.until)}`;
       html += `<table class="kv">${row('Prediction', `M${f.mag}+ within ${QW.mi(f.radiusKm)} miles by ${fmtT(f.until)}`)}${row('Result', res)}
-        ${row('Trigger', `${f.trigger}${f.detail ? ' · ' + f.detail : ''}`)}${row('Chance by luck alone', f.baseChance != null ? `≈${Math.round(f.baseChance * 100)}%` : null)}</table>`;
+        ${row('Trigger', `${f.trigger}${f.detail ? ' · ' + f.detail : ''}`)}${row('Chance by luck alone', f.baseChance != null ? `≈${Math.round(f.baseChance * 100)}%` : null)}</table>
+        <h3>Forecast area</h3><div class="fc-map" id="fc-map"></div>
+        <p class="small">Red: the ${QW.mi(f.radiusKm)}-mile forecast area around central Florida. Dots: M${f.mag}+ quakes inside it during the window${f.status === 'hit' ? ', with the hit ringed' : ''}.</p>`;
     }
     if (snap && snap.scores) {
       html += `<h3>Levels at trigger</h3><table class="kv">
@@ -473,6 +501,7 @@
     if (snap) html += `<h3>Charts, 48 h before trigger</h3>` + Object.entries(C).map(([c, n]) => `<h4>${n}</h4><div class="spec none" id="b-x-${c}"></div><div class="chart" id="x-${c}"></div>`).join('');
     if (gen !== snapGen) return;
     $('#snap-body').innerHTML = html;
+    if (f) await drawForecastMap(f).catch(err => console.warn('Map failed:', err));
     if (!snap) return;
     const S = snap.series, k = snap.k, b = { ...(snap.bands || {}) };
     for (const key of ['tell.E', 'ulf']) if (b[key]) b[key] = { ...b[key], lo: Math.max(0, b[key].lo) }; // these can't go below zero

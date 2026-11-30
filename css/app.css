@@ -122,3 +122,6 @@ body.modal-open { overflow: hidden; }
 .forecast .fc-item { cursor: pointer; padding: 8px 0; border-top: 1px solid rgba(127,127,127,.25); -webkit-tap-highlight-color: transparent; }
 .forecast .fc-item:first-of-type { border-top: 0; padding-top: 0; }
 .forecast .fc-item:active { opacity: .75; }
+/* Forecast area map in a forecast's details. */
+.fc-map { height: 280px; border-radius: 10px; border: 1px solid var(--line); overflow: hidden; background: var(--bg); z-index: 0; }
+.fc-map .leaflet-control-attribution { font-size: 10px; }
