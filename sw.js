@@ -1,7 +1,7 @@
 /* Service worker: offline shell + background collection where the browser allows it. */
 importScripts('js/core.js');
 
-const CACHE = 'quake-watch-v24';
+const CACHE = 'quake-watch-v25';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/core.js', 'js/app.js', 'manifest.webmanifest',
   'vendor/uPlot.iife.min.js', 'vendor/uPlot.min.css', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg',
@@ -28,12 +28,14 @@ self.addEventListener('fetch', e => {
 });
 
 async function backgroundRun() {
-  const { alerts } = await QW.collect();
+  // Forecasts are issued by the cloud collector; only newly seen ones notify.
+  const feed = await QW.syncFeed().catch(() => null);
+  await QW.collect({ phone: true });
   const st = await QW.settings();
-  if (!st.notify) return;
-  for (const a of alerts) {
-    await self.registration.showNotification(a.title, {
-      body: a.body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: a.ref || a.kind, data: { url: './' },
+  if (!st.notify || !feed) return;
+  for (const f of feed.fresh) {
+    await self.registration.showNotification(`Forecast: M${f.mag}+ within ${QW.mi(f.radiusKm)} miles`, {
+      body: `${f.trigger}: ${f.detail || ''}`, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: f.cid, data: { url: './' },
     });
   }
 }

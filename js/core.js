@@ -9,7 +9,7 @@
   QW.FL = { lat: 27.8, lon: -81.7, bbox: { w: -87.7, e: -79.8, s: 24.4, n: 31.1 } };
   QW.DEFAULTS = {
     radiusKm: 804.672,      // earthquake watch radius around central Florida (500 miles; stored in km for USGS)
-    minMag: 2.5,            // notify on quakes at/above this magnitude
+    minMag: 2.5,            // log quakes at/above this magnitude (only new forecasts send notifications)
     anomalyThreshold: 3,    // composite robust z-score that raises an "Elevated" alert
     notify: true,
     magStation: 'BSL',      // Stennis Space Center, MS — closest USGS observatory to Florida
@@ -17,10 +17,11 @@
     forecastMag: 2.5,       // …at or above this magnitude, inside radiusKm
     streamUrl: 'https://dk7fc.info/live-stream.php?stream=vlf44', // VLF receiver in Pennsylvania, via dk7fc.info (Ogg Vorbis)
     autoTune: true,         // let the backtest below pick anomalyThreshold + forecastDays
+    stormGate: false,       // Dollard: a geomagnetic storm is the sun charging the Earth capacitor, so it does not cancel a forecast
   };
   // Settings the self-tuner may change. Radius and forecast magnitude stay fixed on purpose:
   // widening them only makes hits easier by luck, which is not learning.
-  QW.TUNED = ['anomalyThreshold', 'forecastDays'];
+  QW.TUNED = ['anomalyThreshold', 'forecastDays', 'stormGate'];
   // Live earth-signal (natural VLF radio) streams. The dk7fc.info set is listed at https://dk7fc.info/vlfstreams.html.
   QW.STREAMS = [
     { name: 'Pennsylvania, USA (VLF)', url: 'https://dk7fc.info/live-stream.php?stream=vlf44', ogg: true },
@@ -131,7 +132,7 @@
   QW.getForecasts = () => tx('forecasts', 'readonly', st => st.getAll()).then(a => a.sort((x, y) => y.t - x.t));
   QW.clearAll = async () => {
     await Promise.all(['samples', 'quakes', 'alerts', 'forecasts'].map(s => tx(s, 'readwrite', st => st.clear())));
-    for (const k of ['geo.last', 'iono.last', 'initialized', 'lastLevel', 'lastCoincidence', 'lastCollect']) await tx('meta', 'readwrite', st => st.delete(k));
+    for (const k of ['geo.last', 'iono.last', 'initialized', 'lastLevel', 'lastCoincidence', 'lastCollect', 'lastAbove', 'lastCharge', 'lastMl', 'ml.last']) await tx('meta', 'readwrite', st => st.delete(k));
   };
 
   // ---------- Fetch helpers ----------
@@ -335,7 +336,7 @@
         quiet: 'Local signals within normal range.',
         watch: 'Local signals drifting from baseline.',
         elevated: 'Multiple local signals strongly off baseline with quiet space weather.',
-        storm: 'Signals disturbed, but a geomagnetic storm is in progress — likely solar-driven, not local.',
+        storm: 'Signals disturbed during a geomagnetic storm: in Dollard\'s model the sun is charging the Earth capacitor.',
       }[level];
     }
     // Dollard-style coincidence: solar input rising while local seismic reports rise.
@@ -348,6 +349,12 @@
     if (xmax != null && xmax >= 1e-5) solarWhy.push(`${QW.xrayClass(xmax)} flare in 24 h`);
     if (fNow != null && fMed && fNow >= fMed * 1.2) solarWhy.push(`F10.7 ${fNow.toFixed(0)} (+${Math.round((fNow / fMed - 1) * 100)}% vs 30-d median)`);
     if (kp && kp[1] >= 5) solarWhy.push(`Kp ${kp[1].toFixed(1)}`);
+    // Solar wind and a southward IMF are the sun's charge arriving at the ionosphere (the upper plate).
+    const wind = (await QW.getSeries('sw.speed', now - 3 * HOUR)).map(p => p[1]);
+    const bz = (await QW.getSeries('sw.Bz', now - 3 * HOUR)).map(p => p[1]);
+    const windNow = wind.length ? median(wind.slice(-30)) : null, bzMin = bz.length ? Math.min(...bz) : null;
+    if (windNow != null && windNow >= 600) solarWhy.push(`solar wind ${QW.mi(windNow)} mi/s`);
+    if (bzMin != null && bzMin <= -10) solarWhy.push(`IMF Bz ${bzMin.toFixed(0)} nT (south)`);
     const qs = (await QW.getQuakes()).filter(q => q.t > now - 30 * DAY && q.mag >= st.minMag);
     const q3 = qs.filter(q => q.t > now - 3 * DAY).length;
     const expected3 = (qs.length / 30) * 3;
@@ -355,8 +362,89 @@
     const coincidence = solarWhy.length > 0 && seismicRising
       ? `${solarWhy.join(', ')} + ${q3} quakes (M≥${st.minMag}) in 3 days vs ~${expected3.toFixed(1)} expected` : null;
     const ap = (await QW.getSeries('sw.Ap', now - DAY)).pop();
-    return { scores, index, storm, kp: kp && kp[1], dst: dst && dst[1], ap: ap && ap[1], f107: fNow, xray: xr.length ? xr[xr.length - 1] : null,
-      xmax, solarWhy, q3, expected3, coincidence, level, reason, t: now };
+    // Dollard's capacitor: the crust (telluric) and the ionosphere (TEC) are its two plates.
+    const zOf = n => scores[n] && scores[n].z;
+    const plates = ['Telluric |E|', 'TEC anomaly', 'ULF Z/H ratio'].filter(n => zOf(n) != null && Math.abs(zOf(n)) >= 2);
+    const out = { scores, index, storm, kp: kp && kp[1], dst: dst && dst[1], ap: ap && ap[1], f107: fNow, f107Med: fMed, xray: xr.length ? xr[xr.length - 1] : null,
+      xmax, wind: windNow, bzMin, solarWhy, plates, q3, expected3, coincidence, level, reason, t: now };
+    const cal = await QW.getMeta('calibration');
+    if (cal && cal.model && cal.model.w) out.ml = { p: QW.mlPredict(cal.model, QW.mlFeatures(out)), base: cal.model.base, status: cal.model.status };
+    return out;
+  };
+
+  // ---------- Machine learning ----------
+  /* Every hour the collector logs a feature vector: the two capacitor plates (telluric, ionosphere), ULF,
+   * the sun's electrical input (flares, F10.7, Kp, solar wind, IMF Bz), local seismic rate and the lunar
+   * tide. Once a day a logistic regression learns P(qualifying quake in the next forecastDays) from that log,
+   * is tested on the most recent stretch it never saw, and is only used if it beats the base rate there. */
+  QW.ML_FEATURES = ['tell', 'tec', 'ulf', 'kp', 'xray', 'f107', 'wind', 'bz', 'seis', 'tide'];
+  const SYNODIC = 29.530588853 * DAY, NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
+  // +1 at new and full moon (strongest tides), −1 at the quarters.
+  QW.tide = t => Math.cos(4 * Math.PI * (((t - NEW_MOON) % SYNODIC) / SYNODIC));
+  QW.mlFeatures = a => {
+    const z = n => a.scores[n] && a.scores[n].z != null ? Math.max(-20, Math.min(20, a.scores[n].z)) : null;
+    return { tell: z('Telluric |E|'), tec: z('TEC anomaly'), ulf: z('ULF Z/H ratio'), kp: a.kp ?? null,
+      xray: a.xmax > 0 ? Math.log10(a.xmax) : null, f107: a.f107 && a.f107Med ? a.f107 / a.f107Med - 1 : null,
+      wind: a.wind != null ? a.wind / 100 : null, bz: a.bzMin ?? null,
+      seis: Math.log((a.q3 + 0.5) / (a.expected3 + 0.5)), tide: QW.tide(a.t) };
+  };
+  QW.recordFeatures = async a => {
+    if (a.t - await QW.getMeta('ml.last', 0) < HOUR - 5 * MIN) return;
+    const f = QW.mlFeatures(a);
+    for (const k of QW.ML_FEATURES) if (f[k] != null && k !== 'tide') await QW.putSamples('ml.' + k, [[a.t, f[k]]]);
+    await QW.setMeta('ml.last', a.t);
+  };
+  const sigm = x => 1 / (1 + Math.exp(-x));
+  const vecOf = (m, f) => m.features.map((k, j) => f[k] == null || !Number.isFinite(f[k]) ? 0 : (f[k] - m.mu[j]) / m.sd[j]);
+  QW.mlPredict = (m, f) => sigm(m.b + vecOf(m, f).reduce((s, x, j) => s + x * m.w[j], 0));
+  function fitLogistic(X, y, lambda = 1, iters = 400, lr = 0.5) {
+    const n = X.length, d = X[0].length, w = new Array(d).fill(0);
+    const pos = y.reduce((s, v) => s + v, 0) / n;
+    let b = Math.log((pos + 1e-3) / (1 - pos + 1e-3));
+    for (let it = 0; it < iters; it++) {
+      const gw = new Array(d).fill(0); let gb = 0;
+      for (let i = 0; i < n; i++) {
+        const e = sigm(b + X[i].reduce((s, x, j) => s + x * w[j], 0)) - y[i];
+        gb += e; for (let j = 0; j < d; j++) gw[j] += e * X[i][j];
+      }
+      b -= lr * gb / n;
+      for (let j = 0; j < d; j++) w[j] -= lr * (gw[j] / n + lambda * w[j] / n);
+    }
+    return { w, b };
+  }
+  function standardize(rows, features) {
+    const mu = features.map(k => { const v = rows.map(r => r[k]).filter(Number.isFinite); return v.length ? mean(v) : 0; });
+    const sd = features.map((k, j) => { const v = rows.map(r => r[k]).filter(Number.isFinite); return v.length > 1 ? Math.sqrt(mean(v.map(x => (x - mu[j]) ** 2))) || 1 : 1; });
+    return { features, mu, sd };
+  }
+  // qt: sorted times of qualifying quakes since the log began.
+  QW.learn = async function (st, qt) {
+    const now = Date.now(), win = st.forecastDays * DAY, names = QW.ML_FEATURES.filter(k => k !== 'tide');
+    const byHour = new Map();
+    for (const k of names) for (const [t, v] of await QW.getSeries('ml.' + k, 0)) {
+      const h = Math.round(t / HOUR); let r = byHour.get(h);
+      if (!r) byHour.set(h, r = { t }); r[k] = v;
+    }
+    const rows = [...byHour.values()].sort((a, b) => a.t - b.t).filter(r => r.t + win <= now);
+    for (const r of rows) { r.tide = QW.tide(r.t); r.y = qt.some(q => q > r.t && q <= r.t + win) ? 1 : 0; }
+    const m = { t: now, n: rows.length, days: rows.length ? (rows[rows.length - 1].t - rows[0].t) / DAY : 0, window: st.forecastDays };
+    if (m.days < 21) return Object.assign(m, { status: 'learning', note: `Needs 21+ days of scored feature history (has ${m.days.toFixed(1)}).` });
+    // Train on the older 70%, skip one window (its labels overlap the test period), test on the rest.
+    const cut = rows[Math.floor(rows.length * 0.7)].t;
+    const train = rows.filter(r => r.t < cut - win), test = rows.filter(r => r.t >= cut);
+    const posTr = train.filter(r => r.y).length, posTe = test.filter(r => r.y).length;
+    if (!posTr || posTr === train.length || !posTe || posTe === test.length)
+      return Object.assign(m, { status: 'learning', note: 'Needs both quake and no-quake periods in the training and test stretches.' });
+    const fit = (rs) => { const s = standardize(rs, QW.ML_FEATURES); const mod = Object.assign(s, fitLogistic(rs.map(r => vecOf(s, r)), rs.map(r => r.y))); return mod; };
+    const mt = fit(train), clim = posTr / train.length;
+    const brier = ps => mean(ps.map((p, i) => (p - test[i].y) ** 2));
+    const bsModel = brier(test.map(r => QW.mlPredict(mt, r))), bsClim = brier(test.map(() => clim));
+    m.skill = +(1 - bsModel / bsClim).toFixed(3);
+    const full = fit(rows);
+    Object.assign(m, { features: full.features, mu: full.mu.map(sig), sd: full.sd.map(sig), w: full.w.map(sig), b: sig(full.b), base: +(rows.filter(r => r.y).length / rows.length).toFixed(4) });
+    m.weights = Object.fromEntries(m.features.map((k, j) => [k, +m.w[j].toFixed(3)]));
+    if (m.skill >= 0.05) return Object.assign(m, { status: 'skilled', note: `Beats the base rate on unseen data (Brier skill ${m.skill}).` });
+    return Object.assign(m, { status: 'no-skill', note: `Not beating the base rate on unseen data yet (Brier skill ${m.skill}); not used to forecast.` });
   };
 
   // ---------- Self-tuning ----------
@@ -365,10 +453,12 @@
    * pair by skill over luck: z = (hits − expected) / √Σp(1−p), with p the Poisson chance of a
    * qualifying quake in that window. Raising the threshold or shortening the window lowers the
    * luck baseline, so a pair only wins if the signal really lines up with quakes.
-   * Guards against fitting noise: ≥ MIN_N replayed forecasts, z ≥ 3 to adopt anything (≈ p 0.05 after correcting for the 30 pairs tried), a
+   * The grid also tries gating storms out (the mainstream view) versus counting them (Dollard's), so the data decides.
+   * Guards against fitting noise: ≥ MIN_N replayed forecasts, z ≥ Z_ADOPT to adopt anything, a
    * margin of 0.5 over the current pick to switch, and a fall back to defaults when nothing
    * beats chance. */
-  QW.TUNE_GRID = { anomalyThreshold: [2, 2.5, 3, 3.5, 4, 5], forecastDays: [3, 5, 7, 10, 14] };
+  QW.TUNE_GRID = { anomalyThreshold: [2, 2.5, 3, 3.5, 4, 5], forecastDays: [3, 5, 7, 10, 14], stormGate: [false, true] };
+  const Z_ADOPT = 3.2; // ≈ p 0.04 after correcting for the 60 settings tried
   const MIN_N = 8;
   QW.calibrate = async function () {
     const st = await QW.settings(), now = Date.now();
@@ -376,21 +466,27 @@
     const idx = await QW.getSeries('idx', 0), storm = await QW.getSeries('storm', 0);
     const out = { t: now, values: prev?.values || null, historyDays: idx.length ? (now - idx[0][0]) / DAY : 0, candidates: [] };
     const done = (status, note) => QW.setMeta('calibration', Object.assign(out, { status, note })).then(() => out);
+    const feat = await QW.getSeries('ml.tell', 0);
+    const t0 = Math.min(idx.length ? idx[0][0] : now, feat.length ? feat[0][0] : now);
+    let qt = [];
+    if (now - t0 > DAY) {
+      const start = new Date(t0).toISOString().slice(0, 19);
+      const d = await getJSON(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=${QW.FL.lat}&longitude=${QW.FL.lon}&maxradiuskm=${st.radiusKm}&starttime=${start}&minmagnitude=${st.forecastMag}`);
+      qt = d.features.map(f => f.properties.time).sort((a, b) => a - b);
+    }
+    try { out.model = await QW.learn(st, qt); } catch (err) { out.model = { status: 'error', note: err.message }; }
     if (out.historyDays < 14 || idx.length < 50)
       return done('learning', `Needs 14+ days of index history to replay (has ${out.historyDays.toFixed(1)}).`);
 
     const perDay = (await QW.baseRate(st)).perDay;
-    const start = new Date(idx[0][0]).toISOString().slice(0, 19);
-    const d = await getJSON(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=${QW.FL.lat}&longitude=${QW.FL.lon}&maxradiuskm=${st.radiusKm}&starttime=${start}&minmagnitude=${st.forecastMag}`);
-    const qt = d.features.map(f => f.properties.time).sort((a, b) => a - b);
     let si = 0, stormNow = 0;
 
-    for (const k of QW.TUNE_GRID.anomalyThreshold) for (const days of QW.TUNE_GRID.forecastDays) {
+    for (const gate of QW.TUNE_GRID.stormGate) for (const k of QW.TUNE_GRID.anomalyThreshold) for (const days of QW.TUNE_GRID.forecastDays) {
       const p = QW.chance(perDay, days);
       let open = null, wasAbove = false, n = 0, hits = 0; si = 0; stormNow = 0;
       for (const [t, v] of idx) {
         while (si < storm.length && storm[si][0] <= t) stormNow = storm[si++][1];
-        const above = v >= k && !stormNow;
+        const above = v >= k && !(gate && stormNow);
         if (above && !wasAbove && !(open && t <= open.until)) {
           open = { t, until: t + days * DAY };
           if (open.until <= now) { n++; if (qt.some(q => q >= t && q <= open.until)) hits++; } // only score closed windows
@@ -398,16 +494,16 @@
         wasAbove = above;
       }
       const z = n ? (hits - n * p) / Math.sqrt(n * p * (1 - p)) : null;
-      out.candidates.push({ anomalyThreshold: k, forecastDays: days, n, hits, expected: +(n * p).toFixed(2), z: z == null ? null : +z.toFixed(2) });
+      out.candidates.push({ anomalyThreshold: k, forecastDays: days, stormGate: gate, n, hits, expected: +(n * p).toFixed(2), z: z == null ? null : +z.toFixed(2) });
     }
     const ok = out.candidates.filter(c => c.n >= MIN_N).sort((a, b) => b.z - a.z);
-    const cur = prev?.values && out.candidates.find(c => c.anomalyThreshold === prev.values.anomalyThreshold && c.forecastDays === prev.values.forecastDays);
+    const cur = prev?.values && out.candidates.find(c => c.anomalyThreshold === prev.values.anomalyThreshold && c.forecastDays === prev.values.forecastDays && c.stormGate === !!prev.values.stormGate);
     const best = ok[0];
     if (!best) return done('learning', `No setting has ${MIN_N}+ replayable forecasts yet.`);
-    if (best.z < 3) { out.values = null; return done('chance', `Best replay is z ${best.z.toFixed(1)}: not clearly better than luck, so defaults stay.`); }
+    if (best.z < Z_ADOPT) { out.values = null; return done('chance', `Best replay is z ${best.z.toFixed(1)}: not clearly better than luck, so defaults stay.`); }
     if (cur && cur.n >= MIN_N && cur.z >= best.z - 0.5) return done('tuned', `Keeping current settings (z ${cur.z.toFixed(1)}).`);
-    out.values = { anomalyThreshold: best.anomalyThreshold, forecastDays: best.forecastDays };
-    return done('tuned', `Threshold ${best.anomalyThreshold}, ${best.forecastDays}-day window: ${best.hits}/${best.n} hits vs ${best.expected} by luck (z ${best.z.toFixed(1)}).`);
+    out.values = { anomalyThreshold: best.anomalyThreshold, forecastDays: best.forecastDays, stormGate: best.stormGate };
+    return done('tuned', `Threshold ${best.anomalyThreshold}, ${best.forecastDays}-day window, storms ${best.stormGate ? 'gated' : 'count'}: ${best.hits}/${best.n} hits vs ${best.expected} by luck (z ${best.z.toFixed(1)}).`);
   };
   // Phone side: adopt the cloud collector's calibration when it is newer than ours.
   QW.syncCalibration = async function () {
@@ -424,7 +520,9 @@
     const r = await fetch(QW.FEED_URL + '?t=' + Math.floor(Date.now() / 6e4), { cache: 'no-store' });
     if (!r.ok) return null;
     const feed = await r.json();
-    const mine = await QW.getForecasts();
+    const mine = await QW.getForecasts(), fresh = [];
+    // The first sync on a device only loads the history; after that, newly seen open forecasts are reported.
+    const primed = await QW.getMeta('feedPrimed', false);
     for (const cf of feed.forecasts || []) {
       const cid = 'cloud:' + cf.id;
       const local = mine.find(f => f.cid === cid)
@@ -437,8 +535,13 @@
         rec.id = local.id; if (!local.cid) { rec.t = local.t; rec.until = local.until; }
         if (!rec.snap && local.snap) rec.snap = local.snap;
         await QW.putForecast(rec);
-      } else await QW.addForecast(rec);
+      } else {
+        rec.id = await QW.addForecast(rec);
+        if (primed && rec.status === 'open' && rec.until > Date.now()) fresh.push(rec);
+      }
     }
+    await QW.setMeta('feedPrimed', true);
+    feed.fresh = fresh;
     const seen = new Set((await QW.getAlerts()).map(a => a.title + '|' + Math.round(a.t / 6e5)));
     for (const ca of feed.alerts || []) {
       if (seen.has(ca.title + '|' + Math.round(ca.t / 6e5))) continue;
@@ -522,10 +625,10 @@
       for (const q of newQuakes.filter(q => q.mag >= st.minMag && q.t > Date.now() - 2 * DAY))
         alerts.push({ kind: 'quake', title: `M${q.mag.toFixed(1)} earthquake`, body: QW.imperial(q.place), ref: q.id });
     }
-    const prev = await QW.getMeta('lastLevel', 'baseline');
     const prevCo = await QW.getMeta('lastCoincidence', false);
-    const fcs = await QW.getForecasts();
-    let open = fcs.find(f => f.status === 'open');
+    const prevAbove = await QW.getMeta('lastAbove', false), prevCharge = await QW.getMeta('lastCharge', false), prevMl = await QW.getMeta('lastMl', false);
+    const isOpen = f => f.status === 'open' && f.until > a.t;
+    const openFcs = (await QW.getForecasts()).filter(isOpen);
     let snap = null; // taken once per cycle, only when a warning fires
     const takeSnap = async () => {
       if (snap) return snap;
@@ -534,29 +637,43 @@
       if (snap && QW.onSnapshot) await QW.onSnapshot(snap, st).catch(err => console.warn('Snapshot hook failed:', err.message));
       return snap;
     };
+    /* Several forecasts can be active at once, but only one per trigger, so each trigger keeps its own
+     * independently scored record (the scorecard breaks hits down by trigger). */
     const issue = async (trigger, detail) => {
-      if (open || phone) return; // one forecast window at a time, so each one is scored independently
+      if (phone || openFcs.some(f => f.trigger === trigger)) return;
       const f = { t: a.t, until: a.t + st.forecastDays * DAY, mag: st.forecastMag, radiusKm: st.radiusKm,
         trigger, detail, index: a.index, threshold: st.anomalyThreshold, status: 'open', snap: await takeSnap() };
+      if (a.ml) f.mlProb = +a.ml.p.toFixed(4);
       try { f.baseChance = QW.chance((await QW.baseRate(st)).perDay, st.forecastDays); } catch {}
-      f.id = await QW.addForecast(f); open = f;
+      f.id = await QW.addForecast(f); openFcs.push(f);
       alerts.push({ kind: 'forecast', ft: f.t, title: `Forecast: M${st.forecastMag}+ within ${QW.mi(st.radiusKm)} miles in ${st.forecastDays} days`,
-        body: `${detail}` + (f.baseChance != null ? ` · chance by luck alone ≈ ${Math.round(f.baseChance * 100)}%` : '') });
+        body: `${trigger}: ${detail}` + (f.baseChance != null ? ` · chance by luck alone ≈ ${Math.round(f.baseChance * 100)}%` : '') });
     };
-    if (a.level === 'elevated' && prev !== 'elevated') {
-      // Linked to the forecast it opens; if one is already open, the alert keeps its own snapshot.
-      alerts.push({ kind: 'anomaly', title: 'Precursor index elevated', body: `Index ${a.index.toFixed(2)} — ${a.reason}`,
-        ...(open || phone ? { snap: await takeSnap() } : { ft: a.t }) });
-      await issue('telluric/ionospheric anomaly', `Index ${a.index.toFixed(2)}: ` + Object.entries(a.scores)
-        .filter(([, s]) => s.z != null && Math.abs(s.z) >= 2).map(([k, s]) => `${k} z${s.z >= 0 ? '+' : ''}${s.z.toFixed(1)}`).join(', '));
+    const zList = () => Object.entries(a.scores).filter(([, s]) => s.z != null && Math.abs(s.z) >= 2)
+      .map(([k, s]) => `${k} z${s.z >= 0 ? '+' : ''}${s.z.toFixed(1)}`).join(', ');
+    // 1. Capacitor stress: the local plates together far off baseline. Storms count unless the tuner finds gating them works better.
+    const above = a.index != null && a.index >= st.anomalyThreshold && !(st.stormGate && a.storm);
+    if (above && !prevAbove) {
+      alerts.push({ kind: 'anomaly', title: 'Precursor index elevated', body: `Index ${a.index.toFixed(2)} — ${a.reason}`, ft: a.t });
+      await issue('telluric/ionospheric anomaly', `Index ${a.index.toFixed(2)}${a.storm ? ' (during storm)' : ''}: ` + zList());
     }
+    // 2. Solar charging: the sun's electrical input surging while Florida's plates respond to it.
+    const charge = a.solarWhy.length > 0 && a.plates.length > 0;
+    if (charge && !prevCharge) await issue('solar charging', `${a.solarWhy.join(', ')} → ${zList()}`);
+    // 3. Solar + seismic coincidence: solar input rising while local quake reports rise.
     if (a.coincidence && !prevCo) {
-      alerts.push({ kind: 'coincidence', title: 'Solar + seismic activity rising together', body: a.coincidence,
-        ...(open || phone ? { snap: await takeSnap() } : { ft: a.t }) });
+      alerts.push({ kind: 'coincidence', title: 'Solar + seismic activity rising together', body: a.coincidence, ft: a.t });
       await issue('solar/seismic coincidence', a.coincidence);
     }
+    // 4. Learned model: only once it has beaten the base rate on data it never trained on.
+    const mlHigh = !!(a.ml && a.ml.status === 'skilled' && a.ml.p >= 2 * a.ml.base);
+    if (mlHigh && !prevMl) await issue('learned model', `P(quake) ${Math.round(a.ml.p * 100)}% vs ${Math.round(a.ml.base * 100)}% usual`);
     await QW.setMeta('lastLevel', a.level);
+    await QW.setMeta('lastAbove', above);
+    await QW.setMeta('lastCharge', charge);
+    await QW.setMeta('lastMl', mlHigh);
     await QW.setMeta('lastCoincidence', !!a.coincidence);
+    if (!phone) await QW.recordFeatures(a);
 
     // Score forecasts against what actually happened.
     const allQ = await QW.getQuakes();

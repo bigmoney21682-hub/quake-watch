@@ -116,6 +116,9 @@ body.modal-open { overflow: hidden; }
 .legend .sw:first-child { margin-left: 0; }
 .sw.ok { background: color-mix(in srgb, var(--quiet) 35%, transparent); } .sw.watch { background: color-mix(in srgb, var(--watch) 40%, transparent); }
 .sw.bad { background: color-mix(in srgb, var(--elevated) 35%, transparent); }
-.forecast.active { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.forecast.active:active { opacity: .75; }
+.forecast.active { -webkit-tap-highlight-color: transparent; }
 .tap-hint { color: var(--accent); font-size: 13px; font-weight: 600; margin: 8px 0 0 !important; }
+/* Several forecasts can be active at once: one block per forecast, each tappable. */
+.forecast .fc-item { cursor: pointer; padding: 8px 0; border-top: 1px solid rgba(127,127,127,.25); -webkit-tap-highlight-color: transparent; }
+.forecast .fc-item:first-of-type { border-top: 0; padding-top: 0; }
+.forecast .fc-item:active { opacity: .75; }

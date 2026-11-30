@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const POLL_MS = 5 * QW.MIN;
-  const BUILD = '2026-11-25c';
+  const BUILD = '2026-11-30a';
   let rangeH = 24, charts = {}, busy = false, quakes = [];
 
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -46,7 +46,7 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v22',
+      'app v23',
     ].filter(Boolean).join(' · ');
   }
 
@@ -73,21 +73,23 @@
   // ---------- Forecast + stream ----------
   async function renderForecast() {
     const st = await QW.settings();
-    const open = (await cloudForecasts()).find(f => f.status === 'open');
+    // Every forecast whose window is still running; once it closes it leaves this card and lives on in the scorecard.
+    const active = (await cloudForecasts()).filter(f => f.status === 'open' && f.until > Date.now()).sort((x, y) => x.until - y.until);
     const a = await QW.analyze();
-    let html = '<h2>Forecast</h2>';
-    if (open) {
-      const left = Math.max(0, (open.until - Date.now()) / QW.DAY);
-      html += `<p><b>Active:</b> M${open.mag}+ within ${QW.mi(open.radiusKm)} miles by ${fmtT(open.until)} <span class="small">(${left.toFixed(1)} days left)</span></p>
-        <p class="small">Trigger: ${open.trigger} · ${open.detail}${open.baseChance != null ? ` · chance by luck alone ≈ ${Math.round(open.baseChance * 100)}%` : ''}</p>`;
-    } else {
-      html += `<p class="small">No active forecast. One opens when the precursor index goes elevated, or when solar activity and local seismic reports rise together.</p>`;
+    let html = `<h2>${active.length > 1 ? `${active.length} active forecasts` : 'Forecast'}</h2>`;
+    for (const f of active) {
+      const left = Math.max(0, (f.until - Date.now()) / QW.DAY);
+      html += `<div class="fc-item" data-fc="${f.id}"><p><b>Active:</b> M${f.mag}+ within ${QW.mi(f.radiusKm)} miles by ${fmtT(f.until)} <span class="small">(${left.toFixed(1)} days left)</span></p>
+        <p class="small">Trigger: ${f.trigger} · ${f.detail}${f.baseChance != null ? ` · chance by luck alone ≈ ${Math.round(f.baseChance * 100)}%` : ''}</p>
+        <p class="tap-hint">Tap for the charts and details ›</p></div>`;
     }
+    if (!active.length)
+      html += `<p class="small">No active forecast. One opens when the Earth capacitor's plates (telluric and ionosphere) break from baseline, when the sun's electrical input surges and Florida's plates respond, when solar and seismic activity rise together, or when the learned model sees high odds.</p>`;
     html += `<p class="small">Solar input: ${a.solarWhy.length ? '<b>rising</b>, ' + a.solarWhy.join(', ') : 'normal'} · Seismic reports: ${a.q3} in 3 days (≈${a.expected3.toFixed(1)} usual)</p>`;
-    if (open) html += `<p class="tap-hint">Tap for the charts and details ›</p>`;
+    if (a.ml) html += `<p class="small">Learned model: ${a.ml.status === 'skilled' ? `<b>${Math.round(a.ml.p * 100)}%</b> chance of a qualifying quake vs ${Math.round(a.ml.base * 100)}% usual`
+      : `still learning (not yet beating chance, so it isn't issuing forecasts; current estimate ${Math.round(a.ml.p * 100)}%)`}</p>`;
     $('#forecast').innerHTML = html;
-    $('#forecast').classList.toggle('active', !!open);
-    $('#forecast').dataset.fc = open ? open.id : '';
+    $('#forecast').classList.toggle('active', active.length > 0);
     const el = $('#stream');
     if (st.streamUrl) {
       if (el.dataset.src !== st.streamUrl) {
@@ -141,6 +143,13 @@
       ? `<p><b>${hits.length} hit${hits.length === 1 ? '' : 's'} / ${done.length} scored</b> (${Math.round(hits.length / done.length * 100)}%) · chance would give ≈${expected.toFixed(1)} hits.${baseTxt}</p>
          <p class="small">${done.length < 10 ? 'Too few forecasts to judge yet. It needs at least 10–20 before the comparison means anything.' : hits.length > expected * 1.5 ? 'Running ahead of chance so far.' : 'Not beating chance so far.'}</p>`
       : `<p class="small">No forecasts scored yet.${baseTxt}</p>`;
+    // Per trigger, so it shows which of the Dollard signals is actually earning its keep.
+    const byT = {};
+    for (const f of done) { const b = byT[f.trigger] ||= { n: 0, hits: 0, exp: 0 }; b.n++; if (f.status === 'hit') b.hits++; b.exp += f.baseChance || 0; }
+    if (Object.keys(byT).length > 1 || (done.length && Object.keys(byT)[0] !== 'telluric/ionospheric anomaly'))
+      $('#score').innerHTML += `<table class="kv">${Object.entries(byT).map(([k, b]) => `<tr><th>${k}</th><td>${b.hits}/${b.n} hits · luck ≈${b.exp.toFixed(1)}</td></tr>`).join('')}</table>`;
+    const cal = await QW.getMeta('calibration');
+    if (cal?.model) $('#score').innerHTML += `<p class="small">Learned model: ${cal.model.note}</p>`;
     $('#forecasts').innerHTML = fcs.slice(0, 50).map(f =>
       `<li class="tap" data-fc="${f.id}"><span class="mag fc-${f.status}">${f.status.toUpperCase()}</span><span>M${f.mag}+ · ${QW.mi(f.radiusKm)} mi · ${f.trigger}<br><span class="small">${
         f.quake ? `M${f.quake.mag.toFixed(1)} ${QW.imperial(f.quake.place)}, ${(f.lead / QW.DAY).toFixed(1)} d lead` : f.detail || ''}</span></span><span class="when">${fmtT(f.t)}</span></li>`).join('');
@@ -393,8 +402,8 @@
 
   // ---------- Warning snapshot ----------
   // Tapping the active forecast on the Monitor tab opens the same details as the scorecard.
-  $('#forecast').onclick = async () => {
-    const id = +$('#forecast').dataset.fc; if (!id) return;
+  $('#forecast').onclick = async e => {
+    const id = +e.target.closest('[data-fc]')?.dataset.fc; if (!id) return;
     const f = (await cloudForecasts()).find(x => x.id === id);
     if (f) showSnapshot({ f, title: `Forecast: M${f.mag}+ within ${QW.mi(f.radiusKm)} miles`, t: f.t });
   };
@@ -533,14 +542,15 @@
     $('#bg-status').textContent = await bgStatus();
   }
   function calText(st, cal) {
-    const how = 'The cloud collector replays its stored index history against real USGS quakes once a day and picks the threshold and window that beat luck by the widest margin. Radius and magnitude stay fixed, because widening them would only make hits easier by chance.';
+    const how = 'Once a day the cloud collector replays its stored index history against real USGS quakes and picks the threshold, window and storm handling that beat luck by the widest margin. It also retrains a logistic-regression model on the hourly signal log and only lets it issue forecasts once it beats the base rate on data it never trained on. Radius and magnitude stay fixed, because widening them would only make hits easier by chance.';
     if (!st.autoTune) return 'Off: the threshold and window below are your own. ' + how;
     const when = cal ? ` Last check ${ago(cal.t)}.` : '';
     const state = !cal ? 'Waiting for the first calibration from the cloud collector.'
       : cal.status === 'tuned' ? `Tuned: ${cal.note}`
       : cal.status === 'chance' ? `Using defaults: ${cal.note}`
       : `Still learning: ${cal.note}`;
-    return `${state}${when} ${how}`;
+    const model = cal?.model ? ` Model: ${cal.model.note}` : '';
+    return `${state}${model}${when} ${how}`;
   }
   async function saveSetting(k, v) { const s = await QW.getMeta('settings', {}); s[k] = v; await QW.setMeta('settings', s); }
   $('#s-radius').onchange = e => saveSetting('radiusKm', +e.target.value * QW.KM_PER_MI).then(() => refresh());
@@ -669,12 +679,14 @@
     if (isIOS) return 'iPhone only checks while the app is open. iOS gives Home Screen apps no background time, so alerts appear only while the app is open or was used recently.';
     return 'This browser only collects while the app is open. Keep it open (or in a tab) for continuous logging.';
   }
-  async function notify(alerts) {
+  // Only newly issued forecasts notify. Quakes, index changes and hit/miss results go to the Events log only.
+  async function notify(fresh) {
     const st = await QW.settings();
     if (!st.notify || !('Notification' in self) || Notification.permission !== 'granted') return;
-    for (const a of alerts) {
-      if (swReg) await swReg.showNotification(a.title, { body: a.body, icon: 'icons/icon-192.png', tag: a.ref || a.kind, data: { url: './' } });
-      else new Notification(a.title, { body: a.body });
+    for (const f of fresh) {
+      const title = `Forecast: M${f.mag}+ within ${QW.mi(f.radiusKm)} miles`, body = `${f.trigger}: ${f.detail || ''}`;
+      if (swReg) await swReg.showNotification(title, { body, icon: 'icons/icon-192.png', tag: f.cid, data: { url: './' } });
+      else new Notification(title, { body });
     }
   }
 
@@ -692,11 +704,12 @@
         if (h) { await QW.setMeta('histSync', Date.now()); if ($('#view-dash').classList.contains('active')) await renderCharts(); }
       }
       // Before collecting, so an open cloud forecast keeps the phone from issuing a duplicate.
-      await QW.syncFeed().catch(err => console.warn('Feed sync failed:', err.message));
+      const feed = await QW.syncFeed().catch(err => (console.warn('Feed sync failed:', err.message), null));
       const r = await QW.collect({ phone: true });
       if (r.errors.length) toast('Some sources failed: ' + r.errors.map(e => e.split(':')[0]).join(', '));
-      for (const a of r.alerts) toast(a.title + ' — ' + a.body);
-      await notify(r.alerts);
+      const fresh = feed?.fresh || [];
+      for (const f of fresh) toast(`New forecast: M${f.mag}+ within ${QW.mi(f.radiusKm)} miles · ${f.trigger}`);
+      await notify(fresh);
       await renderStatus(r.analysis); await renderForecast();
       if ($('#view-dash').classList.contains('active')) await renderCharts();
       if ($('#view-events').classList.contains('active')) await renderEvents();

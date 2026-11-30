@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="vendor/uPlot.min.css">
-  <link rel="stylesheet" href="css/app.css?v=22">
+  <link rel="stylesheet" href="css/app.css?v=23">
 </head>
 <body>
   <header class="top">
@@ -54,7 +54,7 @@
       <div class="card chart-card"><h2>ULF polarization Z/H <span class="hint">60-min rolling, derived</span></h2><div class="spec none" id="b-ulf"></div><p class="desc">How much the slow, low-frequency magnetic wiggles show up in the vertical part compared with the horizontal. Signals coming up from the ground favour the vertical part, so a rise here has been studied as a possible quake precursor.</p><div class="chart" id="c-ulf"></div></div>
       <div class="card chart-card"><h2>Sun <span class="hint">GOES X-ray flux (log) + 10.7 cm solar flux · NOAA</span></h2><div class="spec none" id="b-sun"></div><p class="desc">Solar flares (X-ray class A, B, C, M, X; each step is 10 times stronger) and the sun's overall brightness in radio (F10.7). This shows when activity is coming from the sun rather than from the ground.</p><div class="chart" id="c-sun"></div></div>
       <div class="card chart-card"><h2>Space weather <span class="hint">solar driver — rules out false alarms</span></h2><div class="spec none" id="b-space"></div><p class="desc">Kp measures how stirred up Earth's magnetic field is: 0 is calm, 5 or more is a storm. Solar wind is the speed of the particle stream from the sun. When these are high, unusual readings in the other charts are probably solar, not seismic.</p><div class="chart" id="c-space"></div></div>
-      <div class="card chart-card"><h2>Precursor index history</h2><div class="spec none" id="b-idx"></div><p class="desc">All the local signals combined into one number: how far, on average, they sit from their normal range. When it crosses the "elevated" line during quiet space weather, a forecast opens.</p><div class="chart" id="c-idx"></div></div>
+      <div class="card chart-card"><h2>Precursor index history</h2><div class="spec none" id="b-idx"></div><p class="desc">All the local signals combined into one number: how far, on average, they sit from their normal range. When it crosses the "elevated" line a forecast opens. Following Dollard, geomagnetic storms don't cancel it: the sun charging the Earth capacitor is part of the mechanism.</p><div class="chart" id="c-idx"></div></div>
       <p class="legend-note">Red dashed lines mark earthquakes inside the watch radius.</p>
     </section>
 
@@ -73,13 +73,13 @@
         <p class="small warn" id="notify-help"></p>
         <div class="btns"><button id="test-notify">Send test notification</button></div>
         <label class="row"><span>Earthquake radius (miles)</span><input type="number" id="s-radius" min="60" max="1900" step="25"></label>
-        <label class="row"><span>Notify at magnitude ≥</span><input type="number" id="s-minmag" min="1" max="8" step="0.1"></label>
+        <label class="row"><span>Log quakes at magnitude ≥</span><input type="number" id="s-minmag" min="1" max="8" step="0.1"></label>
         <label class="row"><span>Elevated index threshold</span><input type="number" id="s-thresh" min="1" max="10" step="0.1"></label>
         <label class="row"><span>Magnetometer</span>
           <select id="s-station"><option value="BSL">BSL · Stennis, MS</option><option value="FRD">FRD · Fredericksburg, VA</option><option value="SJG">SJG · San Juan, PR</option></select>
         </label>
         <p class="small" id="bg-status"></p>
-        <p class="small">Background alerts with the app closed come from the ntfy app. This switch only covers alerts while Quake Watch is open.</p>
+        <p class="small">Background alerts with the app closed come from the ntfy app. Only newly issued forecasts send notifications; quakes, index changes and results are logged on the Events tab. This switch only covers notifications while Quake Watch is open.</p>
         <p class="small mono" id="diag"></p>
       </div>
       <div class="card">
@@ -88,7 +88,7 @@
         <p class="small" id="cal-status"></p>
         <label class="row"><span>Forecast window (days)</span><input type="number" id="s-fdays" min="1" max="60" step="1"></label>
         <label class="row"><span>Forecast magnitude ≥</span><input type="number" id="s-fmag" min="1" max="8" step="0.1"></label>
-        <p class="small">An elevated precursor index, or solar and seismic activity rising together, opens a forecast window. It's scored as a hit if a quake of this size lands inside the radius before the window closes. Otherwise it's a miss.</p>
+        <p class="small">Four triggers open a forecast window, each tracked separately: the telluric/ionospheric index going elevated, a solar charging surge that Florida's signals respond to, solar and seismic activity rising together, and the learned model seeing high odds. It's scored as a hit if a quake of this size lands inside the radius before the window closes. Otherwise it's a miss.</p>
         <label class="row"><span>Earth-signal stream URL</span><input type="url" id="s-stream" placeholder="https://…" class="wide"></label>
         <p class="small">Pick a station on the Monitor tab, or paste any direct MP3/AAC/Ogg/Icecast link here. The built-in VLF stations come from <a href="https://dk7fc.info/vlfstreams.html" target="_blank" rel="noopener">dk7fc.info</a> (Ogg, iOS 26+ on iPhone); the EPD Laboratories antenna in Tonopah, NV is MP3. Clear the box to restore the default.</p>
       </div>
@@ -107,8 +107,9 @@
       <div class="card about">
         <h2>About Quake Watch</h2>
         <p>Quake Watch is a real-time earthquake forecasting system built on Eric Dollard's electrical theory of the Earth. In Dollard's model the crust carries telluric earth currents and the ionosphere acts as the upper plate of a planetary capacitor. Stress building in the ground shows up in those fields before it is released as a quake. Quake Watch streams them over Florida around the clock and flags the moment they break from their normal pattern.</p>
-        <p><b>The anomaly index.</b> Each local signal (telluric |E|, ionospheric TEC anomaly, ULF Z/H polarization ratio) is scored as a robust z-score against its own trailing 7 days, and the index combines them as an RMS. Solar activity is separated out: when Kp ≥ 5 or Dst ≤ −50 nT the sun is driving the disturbance, and the alert is classed as "storm" instead of seismic.</p>
-        <p><b>Forecasts.</b> Every alert becomes a specific forecast (magnitude, radius and time window) that is verified automatically against the USGS earthquake catalog. The scorecard measures the hit rate against the background rate of about 14% per 7-day window for M2.5+ within 500 miles of central Florida, and the system tunes its own threshold and window from those results.</p>
+        <p><b>The anomaly index.</b> Each local signal (telluric |E|, ionospheric TEC anomaly, ULF Z/H polarization ratio) is scored as a robust z-score against its own trailing 7 days, and the index combines them as an RMS. In Dollard's model the sun is the charging source, so a geomagnetic storm (Kp ≥ 5 or Dst ≤ −50 nT) is labelled "storm" but still counts toward a forecast. The self-tuner tests whether gating storms out would score better and switches only if the data says so.</p>
+        <p><b>Triggers.</b> Four signals open a forecast, each scored on its own: the capacitor plates (telluric and ionosphere) breaking from baseline together; a solar charging surge (M-class flare, F10.7 jump, Kp ≥ 5, solar wind ≥ 370 mi/s or IMF Bz ≤ −10 nT) that Florida's plates respond to; solar input and local quake reports rising together; and a machine-learned model of all of these plus the lunar tide. Several can be active at once.</p>
+        <p><b>Forecasts.</b> Every alert becomes a specific forecast (magnitude, radius and time window) that is verified automatically against the USGS earthquake catalog. The scorecard measures the hit rate against the background rate of about 14% per 7-day window for M2.5+ within 500 miles of central Florida, and the system tunes its own threshold, window and storm handling from those results. A logistic-regression model retrains daily on the hourly signal log and is used only once it beats the base rate on data it hasn't seen.</p>
         <p class="small">Forecasts are for research and awareness. For safety decisions, follow official USGS and emergency-management guidance.</p>
         <p class="small">Data: NOAA SWPC (geoelectric field model, GloTEC, Kp, Dst, DSCOVR/ACE solar wind), USGS Geomagnetism Program, USGS Earthquake Hazards Program. The telluric values are NOAA's modeled geoelectric field (driven by real magnetometer data), not direct electrode measurements.</p>
       </div>
@@ -125,7 +126,7 @@
   <div id="toast" class="toast" hidden></div>
 
   <script src="vendor/uPlot.iife.min.js"></script>
-  <script src="js/core.js?v=22"></script>
-  <script src="js/app.js?v=22"></script>
+  <script src="js/core.js?v=23"></script>
+  <script src="js/app.js?v=23"></script>
 </body>
 </html>

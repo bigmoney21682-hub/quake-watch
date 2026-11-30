@@ -20,7 +20,8 @@ const TOPIC = process.env.NTFY_TOPIC;
 const DRY = process.env.DRY_RUN === '1';
 const APP_URL = process.env.APP_URL || '';
 const KEEP_MS = 10 * 864e5; // keep 10 days of raw samples (index needs 7-day baselines)
-const KEEP_LONG = { idx: 400 * 864e5, storm: 400 * 864e5 }; // the self-tuner replays these
+const LONG = 400 * 864e5; // the self-tuner replays idx/storm and the model learns from ml.* (hourly feature log)
+const keepFrom = s => s === 'idx' || s === 'storm' || s.startsWith('ml.') ? Date.now() - LONG : Date.now() - KEEP_MS;
 const CALIBRATION = resolve(process.env.CALIBRATION_FILE || `${here}/../calibration.json`);
 const FEED = resolve(process.env.FEED_FILE || `${here}/../feed.json`);
 // Last 7 days of every chart series, for the phone app to load at startup. Pushed to the `data` branch.
@@ -58,8 +59,7 @@ async function load() {
   console.log(`Restored ${s.samples.length} samples, ${s.forecasts.length} forecasts.`);
 }
 async function save() {
-  const cut = Date.now() - KEEP_MS;
-  const samples = (await storeAll('samples')).map(([, r]) => r).filter(r => r.t >= (KEEP_LONG[r.s] ? Date.now() - KEEP_LONG[r.s] : cut)).map(r => [r.s, r.t, r.v]);
+  const samples = (await storeAll('samples')).map(([, r]) => r).filter(r => r.t >= keepFrom(r.s)).map(r => [r.s, r.t, r.v]);
   const quakes = (await storeAll('quakes')).map(([, q]) => q).filter(q => q.t >= Date.now() - 60 * 864e5);
   const alerts = (await storeAll('alerts')).map(([, a]) => a).sort((x, y) => y.t - x.t).slice(0, 300);
   const forecasts = (await storeAll('forecasts')).map(([, f]) => f);
@@ -136,14 +136,17 @@ if (process.argv.includes('--test')) {
   if (r.errors.length) console.warn('Source errors:', r.errors.join('; '));
   const a = r.analysis;
   console.log(`Level ${a.level}, index ${a.index == null ? '—' : a.index.toFixed(2)}, solar: ${a.solarWhy.join(', ') || 'normal'}, quakes 3d: ${a.q3}`);
-  for (const al of r.alerts) await send(al);
-  console.log(`${r.alerts.length} alert(s).`);
+  // Only a newly issued forecast pushes a notification; everything else just goes in the log.
+  const push = r.alerts.filter(al => al.kind === 'forecast');
+  for (const al of push) await send(al);
+  console.log(`${r.alerts.length} alert(s) logged, ${push.length} forecast notification(s).`);
   // Re-tune once a day and publish the result for the phone app (the workflow commits it if it changed).
   const cal = await QW.getMeta('calibration');
   if (!cal || Date.now() - cal.t > 864e5 || process.argv.includes('--calibrate')) {
     try {
       const c = await QW.calibrate();
       console.log(`Calibration: ${c.status} — ${c.note}`);
+      if (c.model) console.log(`Model: ${c.model.status} — ${c.model.note}`);
       await writeFile(CALIBRATION, JSON.stringify(c, null, 1) + '\n');
     } catch (err) { console.warn('Calibration failed:', err.message); }
   }
@@ -153,7 +156,7 @@ await save();
 {
   const from = Date.now() - 7 * 864e5, by = {};
   for (const [, r] of await storeAll('samples')) {
-    if (r.t < from || r.s === 'storm' || !Number.isFinite(r.v)) continue;
+    if (r.t < from || r.s === 'storm' || r.s.startsWith('ml.') || !Number.isFinite(r.v)) continue;
     (by[r.s] ||= []).push([r.t, r.v]);
   }
   const series = {};
