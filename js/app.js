@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const POLL_MS = 5 * QW.MIN;
-  const BUILD = '2026-11-30b';
+  const BUILD = '2026-11-30c';
   let rangeH = 24, charts = {}, busy = false, quakes = [];
 
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -46,7 +46,7 @@
       a.xray != null ? `X-ray ${QW.xrayClass(a.xray)}` : null,
       `quakes 3 d: ${a.q3} (≈${a.expected3.toFixed(1)} usual)`,
       last ? `updated ${ago(last)}` : 'not yet updated',
-      'app v24',
+      'app v25',
     ].filter(Boolean).join(' · ');
   }
 
@@ -428,11 +428,19 @@
     const el = $('#fc-map'); if (!el || !self.L) return;
     if (fcMap) fcMap.remove();
     const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    fcMap = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, zoomSnap: 0.25 });
-    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, {
-      subdomains: 'abcd', maxZoom: 12,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    }).addTo(fcMap);
+    fcMap = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, zoomSnap: 0.25, minZoom: 4, maxZoom: 9, maxBoundsViscosity: 1,
+      maxBounds: [[3, -112], [49, -50]], preferCanvas: false });
+    el.style.background = dark ? '#0e2233' : '#cfe3f2'; // water
+    // Built-in basemap (Natural Earth, public domain): no tile server, no API key, works offline.
+    const bm = await (drawForecastMap.base ||= fetch('vendor/basemap.json').then(r => r.json()));
+    if (!fcMap) return;
+    const ll = pts => pts.map(([x, y]) => [y, x]);
+    const land = dark ? '#273039' : '#f3f1ea', edge = dark ? '#566270' : '#a9b0b8';
+    L.polygon(bm.land.map(ll), { stroke: false, fillColor: land, fillOpacity: 1, interactive: false }).addTo(fcMap);
+    L.polygon(bm.lakes.map(ll), { stroke: false, fillColor: dark ? '#0e2233' : '#cfe3f2', fillOpacity: 1, interactive: false }).addTo(fcMap);
+    L.polyline(bm.states.map(ll), { color: edge, weight: 0.6, opacity: 0.7, interactive: false }).addTo(fcMap);
+    L.polyline(bm.countries.map(ll), { color: edge, weight: 1.2, interactive: false }).addTo(fcMap);
+    fcMap.attributionControl.setPrefix(false).addAttribution('Map: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>');
     // Frame the circle first (a circle can't report its bounds until the map has a view).
     const dLat = f.radiusKm / 111.32, dLon = dLat / Math.cos(QW.FL.lat * Math.PI / 180);
     fcMap.fitBounds([[QW.FL.lat - dLat, QW.FL.lon - dLon], [QW.FL.lat + dLat, QW.FL.lon + dLon]], { padding: [8, 8] });
