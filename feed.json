@@ -1,6 +1,6 @@
 {
  "v": 1,
- "saved": 1796409010479,
+ "saved": 1796438110340,
  "forecasts": [
   {
    "t": 1796230805718,
@@ -7239,12 +7239,19 @@
    "detail": "Index 4.27: Telluric |E| z+7.4",
    "index": 4.26615884459845,
    "threshold": 3,
-   "status": "open",
+   "status": "miss",
    "baseChance": 0.14223461207629395,
    "id": 1
   }
  ],
  "alerts": [
+  {
+   "t": 1796436904022,
+   "kind": "verify",
+   "title": "Forecast window closed: miss",
+   "body": "No M2.5+ within 500 miles in 7 days",
+   "id": 6
+  },
   {
    "t": 1796408109432,
    "kind": "anomaly",
