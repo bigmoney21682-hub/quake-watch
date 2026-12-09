@@ -1,6 +1,6 @@
 {
  "v": 1,
- "saved": 1796552673581,
+ "saved": 1796836930230,
  "forecasts": [
   {
    "t": 1796542204665,
@@ -6717,7 +6717,7 @@
    "detail": "M1.1 flare in 24 h → Telluric |E| z+3.2",
    "index": 2.0757645149082107,
    "threshold": 3,
-   "status": "open",
+   "status": "miss",
    "snap": {
     "t": 1796230805718,
     "k": 3,
@@ -13951,6 +13951,13 @@
   }
  ],
  "alerts": [
+  {
+   "t": 1796835605854,
+   "kind": "verify",
+   "title": "Forecast window closed: miss",
+   "body": "No M2.5+ within 500 miles in 7 days",
+   "id": 10
+  },
   {
    "t": 1796551205501,
    "kind": "anomaly",
