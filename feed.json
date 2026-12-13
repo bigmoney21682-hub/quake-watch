@@ -1,6 +1,6 @@
 {
  "v": 1,
- "saved": 1797146757833,
+ "saved": 1797148505705,
  "forecasts": [
   {
    "t": 1796542204665,
@@ -11,7 +11,7 @@
    "detail": "Index 3.24: ULF Z/H ratio z+5.5",
    "index": 3.2350087118979407,
    "threshold": 3,
-   "status": "open",
+   "status": "miss",
    "snap": {
     "t": 1796542204665,
     "k": 3,
@@ -13951,6 +13951,13 @@
   }
  ],
  "alerts": [
+  {
+   "t": 1797147005795,
+   "kind": "verify",
+   "title": "Forecast window closed: miss",
+   "body": "No M2.5+ within 500 miles in 7 days",
+   "id": 14
+  },
   {
    "t": 1797145205990,
    "kind": "anomaly",
