@@ -1,6 +1,6 @@
 {
  "v": 1,
- "saved": 1797333402898,
+ "saved": 1797937138949,
  "forecasts": [
   {
    "t": 1797328916157,
@@ -11,7 +11,7 @@
    "detail": "Index 3.79: Telluric |E| z+6.4",
    "index": 3.7858793253144523,
    "threshold": 3,
-   "status": "open",
+   "status": "miss",
    "snap": {
     "t": 1797328916157,
     "k": 3,
@@ -20697,6 +20697,13 @@
   }
  ],
  "alerts": [
+  {
+   "t": 1797935406345,
+   "kind": "verify",
+   "title": "Forecast window closed: miss",
+   "body": "No M2.5+ within 500 miles in 7 days",
+   "id": 18
+  },
   {
    "t": 1797332410247,
    "kind": "anomaly",
