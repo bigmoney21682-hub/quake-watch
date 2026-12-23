@@ -1,6 +1,6 @@
 {
  "v": 1,
- "saved": 1798038261190,
+ "saved": 1798047873077,
  "forecasts": [
   {
    "t": 1798037140422,
@@ -33933,6 +33933,14 @@
   }
  ],
  "alerts": [
+  {
+   "t": 1798046106242,
+   "kind": "anomaly",
+   "title": "Precursor index elevated",
+   "body": "Index 11.14 — Multiple local signals strongly off baseline with quiet space weather.",
+   "ft": 1798046106019,
+   "id": 22
+  },
   {
    "t": 1798037175963,
    "kind": "anomaly",
