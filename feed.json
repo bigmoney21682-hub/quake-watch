@@ -1,6 +1,6 @@
 {
  "v": 1,
- "saved": 1798079906154,
+ "saved": 1798091298707,
  "forecasts": [
   {
    "t": 1798037140422,
@@ -33933,6 +33933,14 @@
   }
  ],
  "alerts": [
+  {
+   "t": 1798090211352,
+   "kind": "anomaly",
+   "title": "Precursor index elevated",
+   "body": "Index 7.77 — Signals disturbed during a geomagnetic storm: in Dollard's model the sun is charging the Earth capacitor.",
+   "ft": 1798090211213,
+   "id": 25
+  },
   {
    "t": 1798078505534,
    "kind": "anomaly",
