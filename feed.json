@@ -1,6 +1,6 @@
 {
  "v": 1,
- "saved": 1798186385822,
+ "saved": 1798424591764,
  "forecasts": [
   {
    "t": 1798037140422,
@@ -40204,20 +40204,6 @@
     }
    },
    "id": 3
-  },
-  {
-   "t": 1795831695178,
-   "kind": "anomaly",
-   "title": "Precursor index elevated",
-   "body": "Index 4.27 — Multiple local signals strongly off baseline with quiet space weather.",
-   "id": 1
-  },
-  {
-   "t": 1795831695178,
-   "kind": "forecast",
-   "title": "Forecast: M2.5+ within 500 miles in 7 days",
-   "body": "Index 4.27: Telluric |E| z+7.4 · chance by luck alone ≈ 14%",
-   "id": 2
   }
  ]
 }
