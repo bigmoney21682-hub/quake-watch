@@ -1,34 +1,34 @@
 {
- "t": 1798178973847,
+ "t": 1798615805478,
  "values": null,
- "historyDays": 32.08862851851852,
+ "historyDays": 37.14455017361111,
  "candidates": [
   {
    "anomalyThreshold": 2,
    "forecastDays": 3,
    "stormGate": false,
-   "n": 6,
+   "n": 7,
    "hits": 0,
-   "expected": 0.38,
-   "z": -0.64
+   "expected": 0.41,
+   "z": -0.66
   },
   {
    "anomalyThreshold": 2,
    "forecastDays": 5,
    "stormGate": false,
-   "n": 4,
+   "n": 5,
    "hits": 0,
-   "expected": 0.42,
-   "z": -0.68
+   "expected": 0.48,
+   "z": -0.73
   },
   {
    "anomalyThreshold": 2,
    "forecastDays": 7,
    "stormGate": false,
-   "n": 3,
+   "n": 4,
    "hits": 0,
-   "expected": 0.43,
-   "z": -0.71
+   "expected": 0.53,
+   "z": -0.78
   },
   {
    "anomalyThreshold": 2,
@@ -36,125 +36,125 @@
    "stormGate": false,
    "n": 2,
    "hits": 0,
-   "expected": 0.39,
-   "z": -0.7
+   "expected": 0.37,
+   "z": -0.67
   },
   {
    "anomalyThreshold": 2,
    "forecastDays": 14,
    "stormGate": false,
-   "n": 1,
+   "n": 2,
    "hits": 0,
-   "expected": 0.26,
-   "z": -0.6
+   "expected": 0.49,
+   "z": -0.81
   },
   {
    "anomalyThreshold": 2.5,
+   "forecastDays": 3,
+   "stormGate": false,
+   "n": 6,
+   "hits": 0,
+   "expected": 0.35,
+   "z": -0.61
+  },
+  {
+   "anomalyThreshold": 2.5,
+   "forecastDays": 5,
+   "stormGate": false,
+   "n": 5,
+   "hits": 0,
+   "expected": 0.48,
+   "z": -0.73
+  },
+  {
+   "anomalyThreshold": 2.5,
+   "forecastDays": 7,
+   "stormGate": false,
+   "n": 4,
+   "hits": 0,
+   "expected": 0.53,
+   "z": -0.78
+  },
+  {
+   "anomalyThreshold": 2.5,
+   "forecastDays": 10,
+   "stormGate": false,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.37,
+   "z": -0.67
+  },
+  {
+   "anomalyThreshold": 2.5,
+   "forecastDays": 14,
+   "stormGate": false,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.49,
+   "z": -0.81
+  },
+  {
+   "anomalyThreshold": 3,
    "forecastDays": 3,
    "stormGate": false,
    "n": 5,
    "hits": 0,
-   "expected": 0.32,
-   "z": -0.58
+   "expected": 0.3,
+   "z": -0.56
   },
   {
-   "anomalyThreshold": 2.5,
+   "anomalyThreshold": 3,
    "forecastDays": 5,
    "stormGate": false,
    "n": 4,
    "hits": 0,
-   "expected": 0.42,
+   "expected": 0.39,
+   "z": -0.65
+  },
+  {
+   "anomalyThreshold": 3,
+   "forecastDays": 7,
+   "stormGate": false,
+   "n": 3,
+   "hits": 0,
+   "expected": 0.4,
    "z": -0.68
   },
   {
-   "anomalyThreshold": 2.5,
-   "forecastDays": 7,
-   "stormGate": false,
-   "n": 3,
-   "hits": 0,
-   "expected": 0.43,
-   "z": -0.71
-  },
-  {
-   "anomalyThreshold": 2.5,
-   "forecastDays": 10,
-   "stormGate": false,
-   "n": 2,
-   "hits": 0,
-   "expected": 0.39,
-   "z": -0.7
-  },
-  {
-   "anomalyThreshold": 2.5,
-   "forecastDays": 14,
-   "stormGate": false,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.26,
-   "z": -0.6
-  },
-  {
-   "anomalyThreshold": 3,
-   "forecastDays": 3,
-   "stormGate": false,
-   "n": 4,
-   "hits": 0,
-   "expected": 0.25,
-   "z": -0.52
-  },
-  {
-   "anomalyThreshold": 3,
-   "forecastDays": 5,
-   "stormGate": false,
-   "n": 3,
-   "hits": 0,
-   "expected": 0.31,
-   "z": -0.59
-  },
-  {
-   "anomalyThreshold": 3,
-   "forecastDays": 7,
-   "stormGate": false,
-   "n": 3,
-   "hits": 0,
-   "expected": 0.43,
-   "z": -0.71
-  },
-  {
    "anomalyThreshold": 3,
    "forecastDays": 10,
    "stormGate": false,
    "n": 2,
    "hits": 0,
-   "expected": 0.39,
-   "z": -0.7
+   "expected": 0.37,
+   "z": -0.67
   },
   {
    "anomalyThreshold": 3,
    "forecastDays": 14,
    "stormGate": false,
-   "n": 1,
+   "n": 2,
    "hits": 0,
-   "expected": 0.26,
-   "z": -0.6
+   "expected": 0.49,
+   "z": -0.81
   },
   {
    "anomalyThreshold": 3.5,
    "forecastDays": 3,
    "stormGate": false,
-   "n": 4,
+   "n": 5,
    "hits": 0,
-   "expected": 0.25,
-   "z": -0.52
+   "expected": 0.3,
+   "z": -0.56
   },
   {
    "anomalyThreshold": 3.5,
    "forecastDays": 5,
    "stormGate": false,
-   "n": 3,
+   "n": 4,
    "hits": 0,
-   "expected": 0.31,
-   "z": -0.59
+   "expected": 0.39,
+   "z": -0.65
   },
   {
    "anomalyThreshold": 3.5,
@@ -162,8 +162,8 @@
    "stormGate": false,
    "n": 2,
    "hits": 0,
-   "expected": 0.28,
-   "z": -0.58
+   "expected": 0.26,
+   "z": -0.55
   },
   {
    "anomalyThreshold": 3.5,
@@ -171,89 +171,89 @@
    "stormGate": false,
    "n": 2,
    "hits": 0,
-   "expected": 0.39,
-   "z": -0.7
+   "expected": 0.37,
+   "z": -0.67
   },
   {
    "anomalyThreshold": 3.5,
    "forecastDays": 14,
    "stormGate": false,
-   "n": 1,
+   "n": 2,
    "hits": 0,
-   "expected": 0.26,
-   "z": -0.6
+   "expected": 0.49,
+   "z": -0.81
   },
   {
    "anomalyThreshold": 4,
    "forecastDays": 3,
    "stormGate": false,
+   "n": 3,
+   "hits": 0,
+   "expected": 0.18,
+   "z": -0.43
+  },
+  {
+   "anomalyThreshold": 4,
+   "forecastDays": 5,
+   "stormGate": false,
+   "n": 3,
+   "hits": 0,
+   "expected": 0.29,
+   "z": -0.57
+  },
+  {
+   "anomalyThreshold": 4,
+   "forecastDays": 7,
+   "stormGate": false,
    "n": 2,
+   "hits": 0,
+   "expected": 0.26,
+   "z": -0.55
+  },
+  {
+   "anomalyThreshold": 4,
+   "forecastDays": 10,
+   "stormGate": false,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.37,
+   "z": -0.67
+  },
+  {
+   "anomalyThreshold": 4,
+   "forecastDays": 14,
+   "stormGate": false,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.49,
+   "z": -0.81
+  },
+  {
+   "anomalyThreshold": 5,
+   "forecastDays": 3,
+   "stormGate": false,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.12,
+   "z": -0.35
+  },
+  {
+   "anomalyThreshold": 5,
+   "forecastDays": 5,
+   "stormGate": false,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.19,
+   "z": -0.46
+  },
+  {
+   "anomalyThreshold": 5,
+   "forecastDays": 7,
+   "stormGate": false,
+   "n": 1,
    "hits": 0,
    "expected": 0.13,
-   "z": -0.37
-  },
-  {
-   "anomalyThreshold": 4,
-   "forecastDays": 5,
-   "stormGate": false,
-   "n": 2,
-   "hits": 0,
-   "expected": 0.21,
-   "z": -0.48
-  },
-  {
-   "anomalyThreshold": 4,
-   "forecastDays": 7,
-   "stormGate": false,
-   "n": 2,
-   "hits": 0,
-   "expected": 0.28,
-   "z": -0.58
-  },
-  {
-   "anomalyThreshold": 4,
-   "forecastDays": 10,
-   "stormGate": false,
-   "n": 2,
-   "hits": 0,
-   "expected": 0.39,
-   "z": -0.7
-  },
-  {
-   "anomalyThreshold": 4,
-   "forecastDays": 14,
-   "stormGate": false,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.26,
-   "z": -0.6
-  },
-  {
-   "anomalyThreshold": 5,
-   "forecastDays": 3,
-   "stormGate": false,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.06,
-   "z": -0.26
-  },
-  {
-   "anomalyThreshold": 5,
-   "forecastDays": 5,
-   "stormGate": false,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.1,
-   "z": -0.34
-  },
-  {
-   "anomalyThreshold": 5,
-   "forecastDays": 7,
-   "stormGate": false,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.14,
-   "z": -0.41
+   "z": -0.39
   },
   {
    "anomalyThreshold": 5,
@@ -261,170 +261,170 @@
    "stormGate": false,
    "n": 1,
    "hits": 0,
-   "expected": 0.2,
-   "z": -0.5
+   "expected": 0.18,
+   "z": -0.47
   },
   {
    "anomalyThreshold": 5,
    "forecastDays": 14,
    "stormGate": false,
-   "n": 0,
+   "n": 1,
    "hits": 0,
-   "expected": 0,
-   "z": null
+   "expected": 0.25,
+   "z": -0.57
   },
   {
    "anomalyThreshold": 2,
+   "forecastDays": 3,
+   "stormGate": true,
+   "n": 7,
+   "hits": 0,
+   "expected": 0.41,
+   "z": -0.66
+  },
+  {
+   "anomalyThreshold": 2,
+   "forecastDays": 5,
+   "stormGate": true,
+   "n": 5,
+   "hits": 0,
+   "expected": 0.48,
+   "z": -0.73
+  },
+  {
+   "anomalyThreshold": 2,
+   "forecastDays": 7,
+   "stormGate": true,
+   "n": 4,
+   "hits": 0,
+   "expected": 0.53,
+   "z": -0.78
+  },
+  {
+   "anomalyThreshold": 2,
+   "forecastDays": 10,
+   "stormGate": true,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.37,
+   "z": -0.67
+  },
+  {
+   "anomalyThreshold": 2,
+   "forecastDays": 14,
+   "stormGate": true,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.49,
+   "z": -0.81
+  },
+  {
+   "anomalyThreshold": 2.5,
    "forecastDays": 3,
    "stormGate": true,
    "n": 6,
    "hits": 0,
-   "expected": 0.38,
-   "z": -0.64
+   "expected": 0.35,
+   "z": -0.61
   },
   {
-   "anomalyThreshold": 2,
+   "anomalyThreshold": 2.5,
    "forecastDays": 5,
+   "stormGate": true,
+   "n": 5,
+   "hits": 0,
+   "expected": 0.48,
+   "z": -0.73
+  },
+  {
+   "anomalyThreshold": 2.5,
+   "forecastDays": 7,
    "stormGate": true,
    "n": 4,
    "hits": 0,
-   "expected": 0.42,
-   "z": -0.68
+   "expected": 0.53,
+   "z": -0.78
   },
   {
-   "anomalyThreshold": 2,
-   "forecastDays": 7,
-   "stormGate": true,
-   "n": 3,
-   "hits": 0,
-   "expected": 0.43,
-   "z": -0.71
-  },
-  {
-   "anomalyThreshold": 2,
+   "anomalyThreshold": 2.5,
    "forecastDays": 10,
    "stormGate": true,
    "n": 2,
    "hits": 0,
-   "expected": 0.39,
-   "z": -0.7
-  },
-  {
-   "anomalyThreshold": 2,
-   "forecastDays": 14,
-   "stormGate": true,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.26,
-   "z": -0.6
+   "expected": 0.37,
+   "z": -0.67
   },
   {
    "anomalyThreshold": 2.5,
+   "forecastDays": 14,
+   "stormGate": true,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.49,
+   "z": -0.81
+  },
+  {
+   "anomalyThreshold": 3,
    "forecastDays": 3,
    "stormGate": true,
    "n": 5,
    "hits": 0,
-   "expected": 0.32,
-   "z": -0.58
+   "expected": 0.3,
+   "z": -0.56
   },
   {
-   "anomalyThreshold": 2.5,
+   "anomalyThreshold": 3,
    "forecastDays": 5,
    "stormGate": true,
    "n": 4,
    "hits": 0,
-   "expected": 0.42,
+   "expected": 0.39,
+   "z": -0.65
+  },
+  {
+   "anomalyThreshold": 3,
+   "forecastDays": 7,
+   "stormGate": true,
+   "n": 3,
+   "hits": 0,
+   "expected": 0.4,
    "z": -0.68
   },
   {
-   "anomalyThreshold": 2.5,
-   "forecastDays": 7,
-   "stormGate": true,
-   "n": 3,
-   "hits": 0,
-   "expected": 0.43,
-   "z": -0.71
-  },
-  {
-   "anomalyThreshold": 2.5,
-   "forecastDays": 10,
-   "stormGate": true,
-   "n": 2,
-   "hits": 0,
-   "expected": 0.39,
-   "z": -0.7
-  },
-  {
-   "anomalyThreshold": 2.5,
-   "forecastDays": 14,
-   "stormGate": true,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.26,
-   "z": -0.6
-  },
-  {
-   "anomalyThreshold": 3,
-   "forecastDays": 3,
-   "stormGate": true,
-   "n": 4,
-   "hits": 0,
-   "expected": 0.25,
-   "z": -0.52
-  },
-  {
-   "anomalyThreshold": 3,
-   "forecastDays": 5,
-   "stormGate": true,
-   "n": 3,
-   "hits": 0,
-   "expected": 0.31,
-   "z": -0.59
-  },
-  {
-   "anomalyThreshold": 3,
-   "forecastDays": 7,
-   "stormGate": true,
-   "n": 3,
-   "hits": 0,
-   "expected": 0.43,
-   "z": -0.71
-  },
-  {
    "anomalyThreshold": 3,
    "forecastDays": 10,
    "stormGate": true,
    "n": 2,
    "hits": 0,
-   "expected": 0.39,
-   "z": -0.7
+   "expected": 0.37,
+   "z": -0.67
   },
   {
    "anomalyThreshold": 3,
    "forecastDays": 14,
    "stormGate": true,
-   "n": 1,
+   "n": 2,
    "hits": 0,
-   "expected": 0.26,
-   "z": -0.6
+   "expected": 0.49,
+   "z": -0.81
   },
   {
    "anomalyThreshold": 3.5,
    "forecastDays": 3,
    "stormGate": true,
-   "n": 4,
+   "n": 5,
    "hits": 0,
-   "expected": 0.25,
-   "z": -0.52
+   "expected": 0.3,
+   "z": -0.56
   },
   {
    "anomalyThreshold": 3.5,
    "forecastDays": 5,
    "stormGate": true,
-   "n": 3,
+   "n": 4,
    "hits": 0,
-   "expected": 0.31,
-   "z": -0.59
+   "expected": 0.39,
+   "z": -0.65
   },
   {
    "anomalyThreshold": 3.5,
@@ -432,8 +432,8 @@
    "stormGate": true,
    "n": 2,
    "hits": 0,
-   "expected": 0.28,
-   "z": -0.58
+   "expected": 0.26,
+   "z": -0.55
   },
   {
    "anomalyThreshold": 3.5,
@@ -441,89 +441,89 @@
    "stormGate": true,
    "n": 2,
    "hits": 0,
-   "expected": 0.39,
-   "z": -0.7
+   "expected": 0.37,
+   "z": -0.67
   },
   {
    "anomalyThreshold": 3.5,
    "forecastDays": 14,
    "stormGate": true,
-   "n": 1,
+   "n": 2,
    "hits": 0,
-   "expected": 0.26,
-   "z": -0.6
+   "expected": 0.49,
+   "z": -0.81
   },
   {
    "anomalyThreshold": 4,
    "forecastDays": 3,
    "stormGate": true,
+   "n": 3,
+   "hits": 0,
+   "expected": 0.18,
+   "z": -0.43
+  },
+  {
+   "anomalyThreshold": 4,
+   "forecastDays": 5,
+   "stormGate": true,
+   "n": 3,
+   "hits": 0,
+   "expected": 0.29,
+   "z": -0.57
+  },
+  {
+   "anomalyThreshold": 4,
+   "forecastDays": 7,
+   "stormGate": true,
    "n": 2,
+   "hits": 0,
+   "expected": 0.26,
+   "z": -0.55
+  },
+  {
+   "anomalyThreshold": 4,
+   "forecastDays": 10,
+   "stormGate": true,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.37,
+   "z": -0.67
+  },
+  {
+   "anomalyThreshold": 4,
+   "forecastDays": 14,
+   "stormGate": true,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.49,
+   "z": -0.81
+  },
+  {
+   "anomalyThreshold": 5,
+   "forecastDays": 3,
+   "stormGate": true,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.12,
+   "z": -0.35
+  },
+  {
+   "anomalyThreshold": 5,
+   "forecastDays": 5,
+   "stormGate": true,
+   "n": 2,
+   "hits": 0,
+   "expected": 0.19,
+   "z": -0.46
+  },
+  {
+   "anomalyThreshold": 5,
+   "forecastDays": 7,
+   "stormGate": true,
+   "n": 1,
    "hits": 0,
    "expected": 0.13,
-   "z": -0.37
-  },
-  {
-   "anomalyThreshold": 4,
-   "forecastDays": 5,
-   "stormGate": true,
-   "n": 2,
-   "hits": 0,
-   "expected": 0.21,
-   "z": -0.48
-  },
-  {
-   "anomalyThreshold": 4,
-   "forecastDays": 7,
-   "stormGate": true,
-   "n": 2,
-   "hits": 0,
-   "expected": 0.28,
-   "z": -0.58
-  },
-  {
-   "anomalyThreshold": 4,
-   "forecastDays": 10,
-   "stormGate": true,
-   "n": 2,
-   "hits": 0,
-   "expected": 0.39,
-   "z": -0.7
-  },
-  {
-   "anomalyThreshold": 4,
-   "forecastDays": 14,
-   "stormGate": true,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.26,
-   "z": -0.6
-  },
-  {
-   "anomalyThreshold": 5,
-   "forecastDays": 3,
-   "stormGate": true,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.06,
-   "z": -0.26
-  },
-  {
-   "anomalyThreshold": 5,
-   "forecastDays": 5,
-   "stormGate": true,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.1,
-   "z": -0.34
-  },
-  {
-   "anomalyThreshold": 5,
-   "forecastDays": 7,
-   "stormGate": true,
-   "n": 1,
-   "hits": 0,
-   "expected": 0.14,
-   "z": -0.41
+   "z": -0.39
   },
   {
    "anomalyThreshold": 5,
@@ -531,26 +531,26 @@
    "stormGate": true,
    "n": 1,
    "hits": 0,
-   "expected": 0.2,
-   "z": -0.5
+   "expected": 0.18,
+   "z": -0.47
   },
   {
    "anomalyThreshold": 5,
    "forecastDays": 14,
    "stormGate": true,
-   "n": 0,
+   "n": 1,
    "hits": 0,
-   "expected": 0,
-   "z": null
+   "expected": 0.25,
+   "z": -0.57
   }
  ],
  "model": {
-  "t": 1798178973991,
-  "n": 410,
-  "days": 17.947931157407407,
+  "t": 1798615805653,
+  "n": 523,
+  "days": 22.989592974537036,
   "window": 7,
   "status": "learning",
-  "note": "Needs 21+ days of scored feature history (has 17.9)."
+  "note": "Needs both quake and no-quake periods in the training and test stretches."
  },
  "status": "learning",
  "note": "No setting has 8+ replayable forecasts yet."
