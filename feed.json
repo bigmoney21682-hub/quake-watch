@@ -1,6 +1,6 @@
 {
  "v": 1,
- "saved": 1798624527328,
+ "saved": 1798636451856,
  "forecasts": [
   {
    "t": 1798037140422,
@@ -6619,7 +6619,7 @@
    "detail": "IMF Bz -13 nT (south) → Telluric |E| z+2.2",
    "index": 1.3546380340043345,
    "threshold": 3,
-   "status": "open",
+   "status": "miss",
    "snap": {
     "t": 1798028110681,
     "k": 3,
@@ -33933,6 +33933,13 @@
   }
  ],
  "alerts": [
+  {
+   "t": 1798634706248,
+   "kind": "verify",
+   "title": "Forecast window closed: miss",
+   "body": "No M2.5+ within 500 miles in 7 days",
+   "id": 38
+  },
   {
    "t": 1798623005183,
    "kind": "anomaly",
