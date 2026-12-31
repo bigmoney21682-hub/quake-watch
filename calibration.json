@@ -1,16 +1,16 @@
 {
- "t": 1798615805478,
+ "t": 1798703104419,
  "values": null,
- "historyDays": 37.14455017361111,
+ "historyDays": 38.154954583333335,
  "candidates": [
   {
    "anomalyThreshold": 2,
    "forecastDays": 3,
    "stormGate": false,
-   "n": 7,
+   "n": 8,
    "hits": 0,
-   "expected": 0.41,
-   "z": -0.66
+   "expected": 0.47,
+   "z": -0.71
   },
   {
    "anomalyThreshold": 2,
@@ -34,10 +34,10 @@
    "anomalyThreshold": 2,
    "forecastDays": 10,
    "stormGate": false,
-   "n": 2,
+   "n": 3,
    "hits": 0,
-   "expected": 0.37,
-   "z": -0.67
+   "expected": 0.55,
+   "z": -0.82
   },
   {
    "anomalyThreshold": 2,
@@ -115,10 +115,10 @@
    "anomalyThreshold": 3,
    "forecastDays": 7,
    "stormGate": false,
-   "n": 3,
+   "n": 4,
    "hits": 0,
-   "expected": 0.4,
-   "z": -0.68
+   "expected": 0.53,
+   "z": -0.78
   },
   {
    "anomalyThreshold": 3,
@@ -160,10 +160,10 @@
    "anomalyThreshold": 3.5,
    "forecastDays": 7,
    "stormGate": false,
-   "n": 2,
+   "n": 3,
    "hits": 0,
-   "expected": 0.26,
-   "z": -0.55
+   "expected": 0.4,
+   "z": -0.68
   },
   {
    "anomalyThreshold": 3.5,
@@ -205,10 +205,10 @@
    "anomalyThreshold": 4,
    "forecastDays": 7,
    "stormGate": false,
-   "n": 2,
+   "n": 3,
    "hits": 0,
-   "expected": 0.26,
-   "z": -0.55
+   "expected": 0.4,
+   "z": -0.68
   },
   {
    "anomalyThreshold": 4,
@@ -250,10 +250,10 @@
    "anomalyThreshold": 5,
    "forecastDays": 7,
    "stormGate": false,
-   "n": 1,
+   "n": 2,
    "hits": 0,
-   "expected": 0.13,
-   "z": -0.39
+   "expected": 0.26,
+   "z": -0.55
   },
   {
    "anomalyThreshold": 5,
@@ -277,10 +277,10 @@
    "anomalyThreshold": 2,
    "forecastDays": 3,
    "stormGate": true,
-   "n": 7,
+   "n": 8,
    "hits": 0,
-   "expected": 0.41,
-   "z": -0.66
+   "expected": 0.47,
+   "z": -0.71
   },
   {
    "anomalyThreshold": 2,
@@ -304,10 +304,10 @@
    "anomalyThreshold": 2,
    "forecastDays": 10,
    "stormGate": true,
-   "n": 2,
+   "n": 3,
    "hits": 0,
-   "expected": 0.37,
-   "z": -0.67
+   "expected": 0.55,
+   "z": -0.82
   },
   {
    "anomalyThreshold": 2,
@@ -385,10 +385,10 @@
    "anomalyThreshold": 3,
    "forecastDays": 7,
    "stormGate": true,
-   "n": 3,
+   "n": 4,
    "hits": 0,
-   "expected": 0.4,
-   "z": -0.68
+   "expected": 0.53,
+   "z": -0.78
   },
   {
    "anomalyThreshold": 3,
@@ -430,10 +430,10 @@
    "anomalyThreshold": 3.5,
    "forecastDays": 7,
    "stormGate": true,
-   "n": 2,
+   "n": 3,
    "hits": 0,
-   "expected": 0.26,
-   "z": -0.55
+   "expected": 0.4,
+   "z": -0.68
   },
   {
    "anomalyThreshold": 3.5,
@@ -475,10 +475,10 @@
    "anomalyThreshold": 4,
    "forecastDays": 7,
    "stormGate": true,
-   "n": 2,
+   "n": 3,
    "hits": 0,
-   "expected": 0.26,
-   "z": -0.55
+   "expected": 0.4,
+   "z": -0.68
   },
   {
    "anomalyThreshold": 4,
@@ -520,10 +520,10 @@
    "anomalyThreshold": 5,
    "forecastDays": 7,
    "stormGate": true,
-   "n": 1,
+   "n": 2,
    "hits": 0,
-   "expected": 0.13,
-   "z": -0.39
+   "expected": 0.26,
+   "z": -0.55
   },
   {
    "anomalyThreshold": 5,
@@ -545,13 +545,13 @@
   }
  ],
  "model": {
-  "t": 1798615805653,
-  "n": 523,
-  "days": 22.989592974537036,
+  "t": 1798703104738,
+  "n": 547,
+  "days": 24.01061491898148,
   "window": 7,
   "status": "learning",
   "note": "Needs both quake and no-quake periods in the training and test stretches."
  },
- "status": "learning",
- "note": "No setting has 8+ replayable forecasts yet."
+ "status": "chance",
+ "note": "Best replay is z -0.7: not clearly better than luck, so defaults stay."
 }
