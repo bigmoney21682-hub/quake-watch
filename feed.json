@@ -1,6 +1,6 @@
 {
  "v": 1,
- "saved": 1798778553126,
+ "saved": 1798824704205,
  "forecasts": [
   {
    "t": 1798653603950,
@@ -47176,14 +47176,6 @@
    "body": "Index 3.51 — Multiple local signals strongly off baseline with quiet space weather.",
    "ft": 1796408109302,
    "id": 5
-  },
-  {
-   "t": 1796230841796,
-   "kind": "forecast",
-   "ft": 1796230805718,
-   "title": "Forecast: M2.5+ within 500 miles in 7 days",
-   "body": "solar charging: M1.1 flare in 24 h → Telluric |E| z+3.2 · chance by luck alone ≈ 14%",
-   "id": 4
   }
  ]
 }
